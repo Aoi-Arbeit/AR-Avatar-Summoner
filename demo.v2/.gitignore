@@ -1,0 +1,9 @@
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+.env
+*.db
+tools/asset_pipeline/_data*
+tools/asset_pipeline/_build/
+tools/glb_optimize/node_modules/

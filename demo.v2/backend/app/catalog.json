@@ -1,0 +1,306 @@
+{
+ "draco_decoder": "draco/",
+ "default_style": "real",
+ "style_order": [
+  "real",
+  "chibi"
+ ],
+ "styles": {
+  "real": {
+   "label": "セミリアル",
+   "render": "pbr",
+   "height": 1.62,
+   "base_rig": "real/base_rig.glb",
+   "categories": {
+    "face": [
+     {
+      "id": 1,
+      "label": "ナチュラル",
+      "model": "real/face_01.glb",
+      "thumbnail": "real/thumbs/face_01.webp"
+     },
+     {
+      "id": 2,
+      "label": "クール",
+      "model": "real/face_02.glb",
+      "thumbnail": "real/thumbs/face_02.webp"
+     }
+    ],
+    "body": [
+     {
+      "id": 3,
+      "label": "スウェット＆デニム",
+      "model": "real/body_03.glb",
+      "thumbnail": "real/thumbs/body_03.webp"
+     },
+     {
+      "id": 4,
+      "label": "ブラウス＆プリーツスカート",
+      "model": "real/body_04.glb",
+      "thumbnail": "real/thumbs/body_04.webp"
+     }
+    ],
+    "hair": [
+     {
+      "id": 8,
+      "label": "ショートボブ",
+      "model": "real/hair_08.glb",
+      "thumbnail": "real/thumbs/hair_08.webp"
+     },
+     {
+      "id": 9,
+      "label": "ロングストレート",
+      "model": "real/hair_09.glb",
+      "thumbnail": "real/thumbs/hair_09.webp"
+     }
+    ],
+    "accessories_head": [
+     {
+      "id": 0,
+      "label": "なし",
+      "model": null,
+      "thumbnail": null
+     },
+     {
+      "id": 4,
+      "label": "ベレー帽",
+      "model": "real/acc_head_04.glb",
+      "thumbnail": "real/thumbs/acc_head_04.webp"
+     },
+     {
+      "id": 6,
+      "label": "カチューシャ",
+      "model": "real/acc_head_06.glb",
+      "thumbnail": "real/thumbs/acc_head_06.webp"
+     }
+    ],
+    "accessories_face_body": [
+     {
+      "id": 0,
+      "label": "なし",
+      "model": null,
+      "thumbnail": null
+     },
+     {
+      "id": 5,
+      "label": "チョーカー",
+      "model": "real/acc_body_05.glb",
+      "thumbnail": "real/thumbs/acc_body_05.webp"
+     },
+     {
+      "id": 7,
+      "label": "メガネ",
+      "model": "real/acc_face_07.glb",
+      "thumbnail": "real/thumbs/acc_face_07.webp"
+     }
+    ]
+   },
+   "default_parts": {
+    "face": 1,
+    "body": 3,
+    "hair": 8,
+    "accessories": [
+     0,
+     0
+    ],
+    "scale": 1.0
+   },
+   "default_colors": {
+    "hair_color": "#3B2F2F",
+    "eye_color": "#6AA8FF",
+    "skin_color": null,
+    "top_color": "#9FD8FF",
+    "bottom_color": null,
+    "shoes_color": null,
+    "accessory_color": null
+   }
+  },
+  "chibi": {
+   "label": "ちびキャラ",
+   "render": "toon",
+   "height": 0.76,
+   "base_rig": "chibi/base_rig.glb",
+   "categories": {
+    "face": [
+     {
+      "id": 101,
+      "label": "にこにこ",
+      "model": "chibi/face_101.glb",
+      "thumbnail": "chibi/thumbs/face_101.webp"
+     },
+     {
+      "id": 102,
+      "label": "おっとり",
+      "model": "chibi/face_102.glb",
+      "thumbnail": "chibi/thumbs/face_102.webp"
+     },
+     {
+      "id": 103,
+      "label": "げんき",
+      "model": "chibi/face_103.glb",
+      "thumbnail": "chibi/thumbs/face_103.webp"
+     }
+    ],
+    "body": [
+     {
+      "id": 104,
+      "label": "ブラウス＆スカート",
+      "model": "chibi/body_104.glb",
+      "thumbnail": "chibi/thumbs/body_104.webp"
+     },
+     {
+      "id": 105,
+      "label": "ワンピース",
+      "model": "chibi/body_105.glb",
+      "thumbnail": "chibi/thumbs/body_105.webp"
+     },
+     {
+      "id": 106,
+      "label": "パーカー＆半ズボン",
+      "model": "chibi/body_106.glb",
+      "thumbnail": "chibi/thumbs/body_106.webp"
+     }
+    ],
+    "hair": [
+     {
+      "id": 108,
+      "label": "ふんわりボブ",
+      "model": "chibi/hair_108.glb",
+      "thumbnail": "chibi/thumbs/hair_108.webp"
+     },
+     {
+      "id": 109,
+      "label": "ショート",
+      "model": "chibi/hair_109.glb",
+      "thumbnail": "chibi/thumbs/hair_109.webp"
+     },
+     {
+      "id": 114,
+      "label": "マッシュショート",
+      "model": "chibi/hair_114.glb",
+      "thumbnail": "chibi/thumbs/hair_114.webp"
+     },
+     {
+      "id": 115,
+      "label": "ツインテール",
+      "model": "chibi/hair_115.glb",
+      "thumbnail": "chibi/thumbs/hair_115.webp"
+     },
+     {
+      "id": 116,
+      "label": "ポニーテール",
+      "model": "chibi/hair_116.glb",
+      "thumbnail": "chibi/thumbs/hair_116.webp"
+     },
+     {
+      "id": 117,
+      "label": "ロングストレート",
+      "model": "chibi/hair_117.glb",
+      "thumbnail": "chibi/thumbs/hair_117.webp"
+     },
+     {
+      "id": 118,
+      "label": "おだんご",
+      "model": "chibi/hair_118.glb",
+      "thumbnail": "chibi/thumbs/hair_118.webp"
+     },
+     {
+      "id": 119,
+      "label": "センター分け",
+      "model": "chibi/hair_119.glb",
+      "thumbnail": "chibi/thumbs/hair_119.webp"
+     },
+     {
+      "id": 120,
+      "label": "スポーツ刈り",
+      "model": "chibi/hair_120.glb",
+      "thumbnail": "chibi/thumbs/hair_120.webp"
+     },
+     {
+      "id": 121,
+      "label": "ツーブロック",
+      "model": "chibi/hair_121.glb",
+      "thumbnail": "chibi/thumbs/hair_121.webp"
+     },
+     {
+      "id": 122,
+      "label": "七三分け",
+      "model": "chibi/hair_122.glb",
+      "thumbnail": "chibi/thumbs/hair_122.webp"
+     },
+     {
+      "id": 123,
+      "label": "坊ちゃん刈り",
+      "model": "chibi/hair_123.glb",
+      "thumbnail": "chibi/thumbs/hair_123.webp"
+     },
+     {
+      "id": 124,
+      "label": "ふんわりパーマ",
+      "model": "chibi/hair_124.glb",
+      "thumbnail": "chibi/thumbs/hair_124.webp"
+     }
+    ],
+    "accessories_head": [
+     {
+      "id": 0,
+      "label": "なし",
+      "model": null,
+      "thumbnail": null
+     },
+     {
+      "id": 110,
+      "label": "リボン",
+      "model": "chibi/acc_head_110.glb",
+      "thumbnail": "chibi/thumbs/acc_head_110.webp"
+     },
+     {
+      "id": 111,
+      "label": "ねこ耳",
+      "model": "chibi/acc_head_111.glb",
+      "thumbnail": "chibi/thumbs/acc_head_111.webp"
+     }
+    ],
+    "accessories_face_body": [
+     {
+      "id": 0,
+      "label": "なし",
+      "model": null,
+      "thumbnail": null
+     },
+     {
+      "id": 112,
+      "label": "丸メガネ",
+      "model": "chibi/acc_face_112.glb",
+      "thumbnail": "chibi/thumbs/acc_face_112.webp"
+     },
+     {
+      "id": 113,
+      "label": "マフラー",
+      "model": "chibi/acc_body_113.glb",
+      "thumbnail": "chibi/thumbs/acc_body_113.webp"
+     }
+    ]
+   },
+   "default_parts": {
+    "face": 101,
+    "body": 104,
+    "hair": 108,
+    "accessories": [
+     0,
+     0
+    ],
+    "scale": 1.0
+   },
+   "default_colors": {
+    "hair_color": "#7A5240",
+    "eye_color": "#4F8FE0",
+    "skin_color": null,
+    "top_color": null,
+    "bottom_color": null,
+    "shoes_color": null,
+    "accessory_color": null
+   }
+  }
+ }
+}
