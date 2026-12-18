@@ -15,6 +15,11 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
 import mhcore as mc  # noqa: E402
+
+# later outfits / accessories are shared with the chibi pipeline (pure-Python modules only)
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "asset_pipeline"))
+import outfits  # noqa: E402
+import outfit_details  # noqa: E402  (uses the bl of this pipeline: this folder is first on sys.path)
 import textures as T  # noqa: E402
 
 import bpy  # noqa: E402
@@ -658,6 +663,8 @@ def body_spec(base: Base, bid):
     knee_z = base.bone("LeftLeg")["head"][2]
     ankle_z = base.bone("LeftFoot")["head"][2]
     lab = np.array(["skin"] * len(V), dtype=object)
+    if bid in outfits.SPECS:   # later outfits: outfits.py
+        return outfits.body_spec(base, bid, q, neckline_ok)
     if bid == 3:   # sweat + denim + sneakers
         top = neckline_ok(base, V, 0.080, 0.050, 0.012) & (q["hand"] < 0.25) & (z > hips_z - 0.07)
         bottom = (z <= hips_z - 0.07 + 1e-9) & (q["foot"] < 0.35) & (z > ankle_z + 0.012)
@@ -689,6 +696,8 @@ def hem_planes(base, bid):
     pl = {}
     def add(a, b, planes):
         pl[(a, b)] = planes; pl[(b, a)] = planes
+    if bid in outfits.SPECS:
+        return outfits.hem_planes(base, bid)
     wrist = []
     for sd in ("Left", "Right"):
         h = base.bone(f"{sd}Hand")["head"]; fa = base.bone(f"{sd}ForeArm")
@@ -815,7 +824,17 @@ def build_body(base: Base, bid, mats: Mats, preview=False):
     nb_all = adjacency(len(V0), [f[0] for f in faces])
     # garments hide anatomy: smooth base shape under cloth
     qq = region_quantities(base)
-    for L, it in (("top", 60), ("bottom", 10), ("inner", 12)):
+    if bid in outfits.SPECS:
+        # later outfits: one smoothing for all the cloth, so the copies of a vertex on a cloth/cloth border stay
+        # together (the bib edge), and the vertices on a skin border pinned (clean sleeve / neck hems)
+        cl = labs != "skin"
+        ids = np.unique(orig[cl])
+        pin = np.unique(orig[~cl])
+        chest = ids[(qq["torso"][ids] + qq["shoulder"][ids] * 0.5) > 0.5]
+        Vs2 = laplacian_smooth(V0, nb_all, chest, 60, 0.5, pinned=pin, taubin=True)
+        Vs2 = laplacian_smooth(Vs2, nb_all, ids, 8, 0.4, pinned=pin, taubin=True)
+        P[cl] = Vs2[orig[cl]]
+    for L, it in () if bid in outfits.SPECS else (("top", 60), ("bottom", 10), ("inner", 12)):
         sel = labs == L
         if sel.any():
             ids = np.unique(orig[sel])
@@ -839,10 +858,10 @@ def build_body(base: Base, bid, mats: Mats, preview=False):
         ts = tsel[torso_like]
         if len(ts):
             t0 = spec["top"][1]
-            disp[ts] = drape_offsets(base, V0, N0, orig[ts], t0, k=0.25 if bid == 3 else 0.6)
+            disp[ts] = drape_offsets(base, V0, N0, orig[ts], t0, k=0.25 if bid in outfits.LOOSE_TOP else 0.6)
         # sleeves: looser near cuff for sweat
         arm_sel = tsel[~torso_like]
-        if bid == 3:
+        if bid in outfits.LOOSE_TOP:
             disp[arm_sel] = spec["top"][1] * 0.75
     # blend thickness smoothly across the garment (no steps between torso drape and sleeves)
     nbn = adjacency(len(P), nfaces)
@@ -910,17 +929,19 @@ def build_body(base: Base, bid, mats: Mats, preview=False):
     for b in W:
         W[b] = np.concatenate([W[b], sh["W"][b]])
     # --- skirt for body 4
-    if bid == 4:
-        sk = build_skirt(base)
+    if bid in outfits.SKIRTS:
+        sk = build_skirt(base, dress=outfits.SKIRTS[bid] == "dress")
         off = len(P)
         P = np.concatenate([P, sk["V"]]); Nout = np.concatenate([Nout, sk["N"]])
         nfaces += [tuple(i + off for i in f) for f in sk["F"]]
-        nmats += ["MAT_Bottom"] * len(sk["F"]); nuv += sk["UV"]; nkind += ["skirt"] * len(sk["F"])
+        nmats += ["MAT_Top" if outfits.SKIRTS[bid] == "dress" else "MAT_Bottom"] * len(sk["F"]); nuv += sk["UV"]; nkind += ["skirt"] * len(sk["F"])
         for b in W:
             W[b] = np.concatenate([W[b], sk["W"][b]])
     # --- materials
     M = {"MAT_Skin": bpy.data.materials.new("MAT_Skin_body")}
-    if bid == 3:
+    if bid in outfits.SPECS:
+        M.update(outfits.materials(bid, mats))
+    elif bid == 3:
         M["MAT_Top"] = mats.cloth("MAT_Top", "jersey", (0.80, 0.80, 0.78), 0.85, 3.0, 0.9, sheen=0.3)
         M["MAT_Bottom"] = mats.cloth("MAT_Bottom", "denim", (0.32, 0.42, 0.58), 0.8, 5.0, 1.0)
         M["MAT_Shoes"] = mats.cloth("MAT_Shoes", "leather", (0.92, 0.92, 0.92), 0.55, 4.0, 0.6)
@@ -931,10 +952,19 @@ def build_body(base: Base, bid, mats: Mats, preview=False):
         M["MAT_Inner"] = mats.cloth("MAT_Inner", "jersey", (0.08, 0.08, 0.1), 0.9, 3.0, 0.6)
         M["MAT_Shoes"] = mats.cloth("MAT_Shoes", "leather", (0.12, 0.07, 0.05), 0.32, 4.0, 0.5)
         M["MAT_Sock"] = mats.cloth("MAT_Sock", "knit_rib", (0.12, 0.13, 0.18), 0.9, 3.0, 0.8)
-    M["MAT_ShoeSole"] = mats.cloth("MAT_ShoeSole", "rubber", (0.9, 0.88, 0.84) if bid == 3 else (0.1, 0.08, 0.07), 0.7, 3.0, 0.5)
+    M["MAT_ShoeSole"] = mats.cloth("MAT_ShoeSole", "rubber", (0.9, 0.88, 0.84) if bid in outfits.SNEAKERS else (0.1, 0.08, 0.07), 0.7, 3.0, 0.5)
     orig_uv = [list(u) for u in nuv]
     obj = bl.make_mesh(f"body_{bid:02d}", P, nfaces, nmats, M, uv_per_corner=nuv, extra_uv={"orig": orig_uv},
                        weights=W, normals=Nout)
+    if bid in outfit_details.DETAILS:   # zip / straps … on the finished surface (new faces appended)
+        nv0 = len(P)
+        outfit_details.DETAILS[bid](obj, base.bones)
+        me = obj.data
+        vn = np.zeros((len(me.vertices), 3))
+        me.vertex_normals.foreach_get("vector", vn.ravel())
+        vn[:nv0] = Nout   # keep the hand-made normals of the body, plain ones for the details
+        me.normals_split_custom_set_from_vertices([tuple(x) for x in vn])
+        nkind += ["detail"] * (len(me.polygons) - len(nkind))
     skin_mask = np.array([k == "skin" for k in nkind])
     cloth_mask = ~skin_mask
     snap = _uv_snapshot(obj.data)
@@ -946,7 +976,7 @@ def build_body(base: Base, bid, mats: Mats, preview=False):
 
 def shoe_collar_z(base, bid):
     ankle_z = base.bone("LeftFoot")["head"][2]
-    return ankle_z + (0.004 if bid == 3 else -0.012)
+    return ankle_z + (0.004 if bid in outfits.SNEAKERS else -0.012)
 
 
 def build_shoes(base: Base, bid):
@@ -954,7 +984,7 @@ def build_shoes(base: Base, bid):
     V0 = base.V
     q = region_quantities(base)
     collar = shoe_collar_z(base, bid)
-    sneaker = bid == 3
+    sneaker = bid in outfits.SNEAKERS
     side_m, top_m = (0.0085, 0.011) if sneaker else (0.0045, 0.0055)
     sole_h = 0.022 if sneaker else 0.010
     allV, allF, allUV, allM, allN, allW = [], [], [], [], [], {b: [] for b in base.bone_names}
@@ -1051,13 +1081,14 @@ def build_shoes(base: Base, bid):
                 W={b: np.concatenate(v) for b, v in allW.items()})
 
 
-def build_skirt(base: Base):
+def build_skirt(base: Base, dress=False):
+    """Pleated skirt (body 4) or, with dress=True, the softly gathered A-line skirt of the one-piece (body 5)."""
     g = "helper-skirt"
     fs = [f for f in base.bm.faces if f[2] == g]
     V0 = base.V
     knee_z = base.bone("LeftLeg")["head"][2]
     waist_z = base.bone("Spine")["head"][2] + 0.012
-    hem_z = knee_z + 0.07
+    hem_z = knee_z + (0.04 if dress else 0.07)
     fs = [f for f in fs if V0[list(f[0]), 2].mean() > hem_z and V0[list(f[0]), 2].mean() < waist_z + 0.03]
     F, used, m = remap_faces([f[0] for f in fs])
     P = V0[used].copy()
@@ -1071,6 +1102,9 @@ def build_skirt(base: Base):
     saw = np.abs(((th / (2 * np.pi) * npl) % 1.0) - 0.5) * 2  # 0..1 triangle
     flare = 0.010 + 0.05 * depth ** 1.3
     r_new = r + flare + saw * 0.012 * (0.3 + depth)
+    if dress:   # soft round gathers instead of sharp pleats, a fuller A-line
+        gath = 0.5 + 0.5 * np.cos(th * 16)
+        r_new = r + 0.012 + 0.075 * depth ** 1.2 + gath * 0.008 * (0.2 + depth)
     P[:, 0] = c[0] + np.cos(th) * r_new
     P[:, 1] = c[1] + np.sin(th) * r_new
     # snap top ring to waist
@@ -1388,7 +1422,47 @@ def head_section(base, z, margin):
     return c, ax, ay
 
 
-def build_accessory(base: Base, aid, mats: Mats):
+def _unit(v):
+    v = np.asarray(v, float)
+    return v / (np.linalg.norm(v) + 1e-12)
+
+
+def objs_bvh(objs):
+    """BVH of the rest-pose meshes of Blender objects (no modifiers applied yet at build time)"""
+    V, F = [], []
+    for o in objs:
+        off = len(V)
+        V += [tuple(v.co) for v in o.data.vertices]
+        F += [tuple(i + off for i in p.vertices) for p in o.data.polygons]
+    return BVHTree.FromPolygons(V, F)
+
+
+def push_outside(V, F, center, bvh, clear, grow=8, rows=None):
+    """Move vertices radially (from `center`) just outside the outermost surface of `bvh` (+clear).
+    The push is spread to the neighbours (grow passes) so the shell bulges smoothly over the hair.
+    rows: optional mask of the vertices allowed to move."""
+    V = np.array(V, float)
+    d = V - center
+    r = np.linalg.norm(d, axis=1)
+    d /= r[:, None]
+    ext = np.zeros(len(V))
+    for i in range(len(V)):   # a small cone of rays per vertex: thin hair cards slip between single rays
+        u = _unit(np.cross(d[i], [0.0, 0.0, 1.0]) if abs(d[i][2]) < 0.9 else np.cross(d[i], [1.0, 0.0, 0.0]))
+        w = np.cross(d[i], u)
+        for du, dw in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)):
+            di = _unit(d[i] + (u * du + w * dw) * 0.07)
+            hit, _, _, _ = bvh.ray_cast(Vector(center + di * 0.6), Vector(-di))
+            if hit is not None:
+                ext[i] = max(ext[i], np.linalg.norm(np.array(hit) - center) + clear - r[i])
+    nb = adjacency(len(V), F)
+    for _ in range(grow):
+        ext = np.maximum(ext, np.array([ext[n].mean() if len(n) else 0.0 for n in nb]))
+    if rows is not None:
+        ext[~rows] = 0
+    return V + d * ext[:, None]
+
+
+def build_accessory(base: Base, aid, mats: Mats, hairs=(), bodies=()):
     hb = {"mixamorig:Head": 1.0}
     ze = base.eye_c["l"][2]
     if aid == 4:   # beret
@@ -1505,7 +1579,124 @@ def build_accessory(base: Base, aid, mats: Mats):
         W["mixamorig:Neck"][:] = 0.7
         W["mixamorig:Spine2"][:] = 0.3
         return bl.make_mesh("acc_body_05", V, F, fm, M, uv_per_corner=UV, weights=W)
-    if aid == 7:   # glasses
+    if aid in (13, 14):   # baseball cap / knit beanie, fitted over every hair style
+        from outfit_details import slab, ellipsoid
+        cap = aid == 13
+        zb = ze + (0.026 if cap else 0.022)
+        c, ax, ay = head_section(base, zb, 0.012)
+        if cap:
+            prof = [(1.0, 0.0), (1.0, 0.014), (0.985, 0.034), (0.94, 0.057), (0.85, 0.077), (0.70, 0.094),
+                    (0.48, 0.105), (0.22, 0.110), (0.0, 0.111)]
+        else:   # folded cuff, then a slightly slouchy dome
+            prof = [(1.0, 0.0), (1.045, 0.004), (1.05, 0.030), (1.0, 0.034), (0.99, 0.050), (0.95, 0.072),
+                    (0.86, 0.093), (0.70, 0.110), (0.47, 0.121), (0.22, 0.126), (0.0, 0.127)]
+        ctr = np.array([c[0], c[1] + 0.006, zb])
+        segs = 48
+        V, F, UV = surface_of_revolution(prof, ctr, (ax, ay), segs)
+        hc = np.array([c[0], c[1] + 0.006, ze - 0.005])
+        if hairs:
+            V = push_outside(V, F, hc, objs_bvh(list(hairs)), 0.006)
+        fm = ["MAT_Accessory"] * len(F)
+        # inner lining: the same shell 3 mm in (open bottom seen from below), joined at the rim
+        off = len(V)
+        Vin = V[:-segs] - (V[:-segs] - hc) / np.linalg.norm(V[:-segs] - hc, axis=1, keepdims=True) * 0.003
+        V = np.concatenate([V, Vin])
+        nrow = len(prof) - 1
+        for i in range(nrow - 1):
+            for j in range(segs):
+                j1 = (j + 1) % segs
+                F.append((off + i * segs + j, off + (i + 1) * segs + j, off + (i + 1) * segs + j1, off + i * segs + j1))
+                UV.append([(0, 0)] * 4); fm.append("MAT_Accessory")
+        for j in range(segs):   # rim
+            j1 = (j + 1) % segs
+            F.append((j, off + j, off + j1, j1)); UV.append([(0, 0)] * 4); fm.append("MAT_Accessory")
+        M = {}
+        V = list(V)
+        if cap:
+            M["MAT_Accessory"] = mats.cloth("MAT_Accessory", "cotton", (0.78, 0.16, 0.14), 0.8, 3.0, 0.8, sheen=0.2)
+            # brim: a curved plate out of the front half of the rim
+            rim = np.array(V[:segs])
+            angs = np.linspace(-78, 78, 27)
+            nr = 7
+            Pg, Ng = np.zeros((len(angs), nr, 3)), np.zeros((len(angs), nr, 3))
+            for i, a in enumerate(angs):
+                a = math.radians(a)
+                d = np.array([math.sin(a), -math.cos(a), 0.0])
+                j = int(np.argmax((rim - ctr) @ d))
+                p0 = rim[j] + np.array([0, 0, 0.002])
+                L = 0.082 * math.cos(a) ** 1.6 + 0.002   # visor: long at the front, tapering off at the sides
+                for k in range(nr):
+                    t = k / (nr - 1)
+                    Pg[i, k] = p0 + d * L * t + np.array([0, 0, -0.014 * t * t - 0.006 * t])
+                    Ng[i, k] = _unit(np.array([0, 0, 1.0]) + d * (0.35 * t))
+            Vb, Fb = slab(Pg, Ng, np.ones((len(angs), nr), bool), -0.002, 0.002)
+            o2 = len(V); V += list(Vb)
+            F += [tuple(i + o2 for i in f) for f in Fb]
+            UV += [[(0, 0)] * len(f) for f in Fb]; fm += ["MAT_Accessory"] * len(Fb)
+            top = np.array(V[segs * nrow])   # crown button
+            Vt, Ft = ellipsoid(top + np.array([0, 0, 0.002]), (0.007, 0.007, 0.004), np.eye(3))
+        else:
+            M["MAT_Accessory"] = mats.cloth("MAT_Accessory", "knit_rib", (0.86, 0.80, 0.68), 0.95, 4.0, 1.2, sheen=0.4)
+            top = np.array(V[segs * nrow])   # pompom
+            Vt, Ft = ellipsoid(top + np.array([0, 0.006, 0.022]), (0.030, 0.030, 0.027), np.eye(3), nu=20, nv=12)
+        o2 = len(V); V += list(Vt)
+        F += [tuple(i + o2 for i in f) for f in Ft]
+        UV += [[(0, 0)] * len(f) for f in Ft]; fm += ["MAT_Accessory"] * len(Ft)
+        V = np.array(V)
+        W = {b: np.full(len(V), hb.get(b, 0.0)) for b in base.bone_names}
+        return bl.make_mesh(f"acc_head_{aid:02d}", V, F, fm, M, uv_per_corner=UV, weights=W)
+    if aid == 16:   # necklace: fine chain dipping onto the chest + a pendant
+        from outfit_details import ellipsoid
+        bvh = objs_bvh(list(bodies)) if bodies else bvh_from(base.V, [f[0] for f in base.body_faces])
+        nb = base.bone("Neck")
+        sp = base.bone("Spine2")
+        zb_, zf_ = nb["head"][2] + 0.012, nb["head"][2] - 0.075
+        o = np.array([nb["head"][0], (nb["head"][1] + sp["head"][1]) / 2, 0.0])
+        path = []
+        segs = 64
+        for k in range(segs):
+            a = 2 * math.pi * k / segs   # 0 = front (-Y)
+            d = np.array([math.sin(a), -math.cos(a), 0.0])
+            z = zb_ + (zf_ - zb_) * (0.5 + 0.5 * math.cos(a)) ** 2
+            oz = o + np.array([0, 0, z])
+            hit, nrm, _, _ = bvh.ray_cast(Vector(oz + d * 0.3), Vector(-d))
+            p = np.array(hit) if hit is not None else oz + d * 0.06
+            path.append(p + d * 0.0025)
+        path = np.array(path)
+        # smooth the loop a little (rays across collar bones / fabric folds)
+        for _ in range(4):
+            path = 0.5 * path + 0.25 * (np.roll(path, 1, 0) + np.roll(path, -1, 0))
+        V, F, UV, fm = [], [], [], []
+        k6 = 6
+        for i in range(segs):
+            t = _unit(path[(i + 1) % segs] - path[i - 1])
+            a_ = _unit(np.cross(t, [0, 0, 1.0])); b_ = np.cross(t, a_)
+            for j in range(k6):
+                ph = 2 * math.pi * j / k6
+                V.append(path[i] + (a_ * math.cos(ph) + b_ * math.sin(ph)) * 0.0011)
+        for i in range(segs):
+            i1 = (i + 1) % segs
+            for j in range(k6):
+                j1 = (j + 1) % k6
+                F.append((i * k6 + j, i * k6 + j1, i1 * k6 + j1, i1 * k6 + j)); UV.append([(0, 0)] * 4); fm.append("MAT_Metal")
+        front = path[0]
+        nf = _unit(np.array([0, -1.0, 0.25]))
+        fr = np.array([[1.0, 0, 0], _unit(np.cross(nf, [1.0, 0, 0])), nf])
+        for c_, ax_, m_ in ((front + nf * 0.002 - fr[1] * 0.003, (0.0022, 0.0022, 0.0022), "MAT_Metal"),          # bail
+                            (front + nf * 0.003 - fr[1] * 0.012, (0.0065, 0.0085, 0.0035), "MAT_Accessory")):   # stone
+            Ve, Fe = ellipsoid(c_, ax_, fr, nu=16, nv=8)
+            o2 = len(V); V += list(Ve)
+            F += [tuple(i + o2 for i in f) for f in Fe]; UV += [[(0, 0)] * len(f) for f in Fe]; fm += [m_] * len(Fe)
+        V = np.array(V)
+        M = {"MAT_Metal": bl.pbr_material("MAT_Metal", base_color=(0.95, 0.80, 0.45), roughness=0.2, metallic=1.0),
+             "MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.30, 0.55, 0.85), roughness=0.08, coat=1.0, specular=1.0)}
+        W = {b: np.zeros(len(V)) for b in base.bone_names}
+        wn = np.clip((V[:, 2] - (zf_ + 0.02)) / (zb_ - zf_ - 0.02), 0, 1) * 0.8
+        W["mixamorig:Neck"][:] = wn
+        W["mixamorig:Spine2"][:] = 1 - wn
+        return bl.make_mesh("acc_body_16", V, F, fm, M, uv_per_corner=UV, weights=W)
+    if aid in (7, 15):   # glasses / sunglasses
+        shade = aid == 15
         V0 = base.V
         hv = np.unique([i for f in base.head_faces for i in f[0]])
         bvh = bvh_from(V0, [f[0] for f in base.head_faces])
@@ -1544,19 +1735,20 @@ def build_accessory(base: Base, aid, mats: Mats):
                 a = 2 * math.pi * k / 36
                 # rounded rectangle via superellipse
                 ca, sa = math.cos(a), math.sin(a)
-                px = 0.025 * np.sign(ca) * abs(ca) ** 0.6
-                pz = 0.0175 * np.sign(sa) * abs(sa) ** 0.7
+                rx, rz = (0.028, 0.021) if shade else (0.025, 0.0175)
+                px = rx * np.sign(ca) * abs(ca) ** 0.6
+                pz = rz * np.sign(sa) * abs(sa) ** 0.7
                 yy = yf + 0.004 * (sx * px / 0.025 > 0.6) * (sx * px / 0.025 - 0.6) * 2.5  # slight wrap
                 pts.append(np.array([cx + px, yy, c[2] - 0.002 + pz]))
             pts = np.array(pts)
             rims.append(pts)
-            tube(pts, 0.0012, "MAT_Accessory", closed=True)
+            tube(pts, 0.0017 if shade else 0.0012, "MAT_Accessory", closed=True)
             # lens
             off = len(V)
             V.append(pts.mean(0) + np.array([0, -0.0008, 0]))
             V += list(pts + np.array([0, 0.0002, 0]))
             for k in range(36):
-                F.append((off, off + 1 + k, off + 1 + (k + 1) % 36)); UV.append([(0, 0)] * 3); fm.append("MAT_Lens")
+                F.append((off, off + 1 + k, off + 1 + (k + 1) % 36)); UV.append([(0, 0)] * 3); fm.append("MAT_Shade" if shade else "MAT_Lens")
         # bridge
         il = rims[0][np.argmin(rims[0][:, 0])]
         ir = rims[1][np.argmax(rims[1][:, 0])]
@@ -1576,122 +1768,33 @@ def build_accessory(base: Base, aid, mats: Mats):
                 path.append(np.array([x, y, z - (0.012 * max(0, t - 0.85) / 0.15)]))
             tube(np.array(path), 0.0011, "MAT_Accessory")
         V = np.array(V)
-        M = {"MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.15, 0.10, 0.07), roughness=0.25, coat=0.5),
-             "MAT_Lens": bl.pbr_material("MAT_Lens", base_color=(0.9, 0.95, 1.0), roughness=0.02, alpha=0.12, specular=1.0)}
+        if shade:   # opaque dark lenses (MAT_Lens is forced see-through by the app)
+            M = {"MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.03, 0.03, 0.035), roughness=0.2, coat=0.8),
+                 "MAT_Shade": bl.pbr_material("MAT_Shade", base_color=(0.015, 0.02, 0.025), roughness=0.3, specular=0.3)}
+        else:
+            M = {"MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.15, 0.10, 0.07), roughness=0.25, coat=0.5),
+                 "MAT_Lens": bl.pbr_material("MAT_Lens", base_color=(0.9, 0.95, 1.0), roughness=0.02, alpha=0.12, specular=1.0)}
         W = {b: np.full(len(V), hb.get(b, 0.0)) for b in base.bone_names}
-        return bl.make_mesh("acc_face_07", V, F, fm, M, uv_per_corner=UV, weights=W)
+        return bl.make_mesh(f"acc_face_{aid:02d}", V, F, fm, M, uv_per_corner=UV, weights=W)
     raise ValueError(aid)
 
 
 # ============================================================== ANIMATIONS
-def build_actions(arm):
+def build_actions(arm, chibi=False):
+    """Bake the motion clips of clips.py (shared by every style; patch_clips.py re-writes them without Blender)."""
     import bpy
-    Y = (0, 1, 0); X = (1, 0, 0); Z = (0, 0, 1)
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "asset_pipeline"))
+    from clips import FPS, clip_keys
     arm.animation_data_create()
-    def new_action(name):
-        arm.animation_data.action = None
-        return name
-
-    def arms_down(extra_l=0.0, extra_r=0.0):
-        return {"mixamorig:LeftArm": [(Y, 33 + extra_l)], "mixamorig:RightArm": [(Y, -33 - extra_r)],
-                "mixamorig:LeftForeArm": [(Z, -8)], "mixamorig:RightForeArm": [(Z, 8)]}
-
-    def merge(*ds):
-        out = {}
-        for d in ds:
-            for k, v in d.items():
-                out.setdefault(k, []).extend(v)
-        return out
-
-    fps = 30
-    bpy.context.scene.render.fps = fps
+    bpy.context.scene.render.fps = FPS
     actions = {}
-
-    # ---- idle (4s loop)
-    for f in range(0, 121, 10):
-        t = f / 120 * 2 * math.pi
-        breath = math.sin(t * 2)
-        sway = math.sin(t)
-        pose = merge(arms_down(2 * breath * 0.5, 2 * breath * 0.5), {
-            "mixamorig:Spine1": [(X, 1.2 * breath)],
-            "mixamorig:Spine2": [(X, 0.8 * breath)],
-            "mixamorig:Neck": [(X, -0.8 * breath)],
-            "mixamorig:Head": [(Z, 3.0 * math.sin(t + 0.6)), (X, 1.5 * math.sin(t * 2 + 1))],
-            "mixamorig:Hips": [(Y, 1.2 * sway)],
-            "mixamorig:Spine": [(Y, -1.0 * sway)],
-            "mixamorig:LeftUpLeg": [(Y, -1.2 * sway)], "mixamorig:RightUpLeg": [(Y, -1.2 * sway)],
-            "mixamorig:LeftHandIndex1": [(Y, 8)], "mixamorig:LeftHandMiddle1": [(Y, 12)], "mixamorig:LeftHandRing1": [(Y, 16)], "mixamorig:LeftHandPinky1": [(Y, 20)],
-            "mixamorig:RightHandIndex1": [(Y, -8)], "mixamorig:RightHandMiddle1": [(Y, -12)], "mixamorig:RightHandRing1": [(Y, -16)], "mixamorig:RightHandPinky1": [(Y, -20)],
-        })
-        bl.keyframe_pose(arm, None, f + 1, pose, hips_loc=(0.006 * sway, 0, -0.002 * abs(sway)))
-    arm.animation_data.action.name = "idle"
-    arm.animation_data.action.use_fake_user = True
-    actions["idle"] = arm.animation_data.action
-
-    idle0 = None
-
-    # ---- wave (2.6s)
-    new_action("wave")
-    keys = [0, 10, 20, 30, 40, 50, 60, 70, 78]
-    for f in keys:
-        if f in (0, 78):
-            up = 0.0
-        elif f == 10:
-            up = 0.85
-        else:
-            up = 1.0
-        osc = 0 if f in (0, 10, 78) else (1 if (f // 10) % 2 == 0 else -1)
-        pose = merge(arms_down(), {
-            "mixamorig:RightArm": [(Y, -110 * up), (X, -10 * up)],
-            "mixamorig:RightForeArm": [(Y, -35 * up + 22 * osc * up), (Z, -10 * up)],
-            "mixamorig:RightHand": [(Y, 10 * osc * up)],
-            "mixamorig:Head": [(Z, -6 * up), (X, -3 * up)],
-            "mixamorig:Spine1": [(Y, 3 * up)],
-        })
-        bl.keyframe_pose(arm, None, f + 1, pose)
-    arm.animation_data.action.name = "wave"
-    arm.animation_data.action.use_fake_user = True
-    actions["wave"] = arm.animation_data.action
-
-    # ---- jump (1.8s)
-    new_action("jump")
-    seq = [  # frame, crouch(0..1), air(0..1), arms
-        (0, 0.0, 0.0, 0.0), (10, 1.0, 0.0, -1.0), (16, 0.2, 0.6, 1.0), (22, 0.0, 1.0, 1.0),
-        (30, 0.1, 0.4, 0.6), (34, 0.8, 0.0, -0.3), (44, 0.2, 0.0, 0.0), (54, 0.0, 0.0, 0.0)]
-    for f, cr, air, ar in seq:
-        pose = merge(arms_down(), {
-            "mixamorig:LeftUpLeg": [(X, -45 * cr)], "mixamorig:RightUpLeg": [(X, -45 * cr)],
-            "mixamorig:LeftLeg": [(X, 85 * cr)], "mixamorig:RightLeg": [(X, 85 * cr)],
-            "mixamorig:LeftFoot": [(X, -40 * cr)], "mixamorig:RightFoot": [(X, -40 * cr)],
-            "mixamorig:Spine": [(X, 14 * cr)], "mixamorig:Spine1": [(X, 6 * cr)],
-            "mixamorig:Head": [(X, -12 * cr)],
-            "mixamorig:LeftArm": [(X, 35 * ar), (Y, -40 * max(ar, 0))],
-            "mixamorig:RightArm": [(X, 35 * ar), (Y, 40 * max(ar, 0))],
-        })
-        bl.keyframe_pose(arm, None, f + 1, pose, hips_loc=(0, 0.02 * cr, -0.13 * cr + 0.22 * air))
-    arm.animation_data.action.name = "jump"
-    arm.animation_data.action.use_fake_user = True
-    actions["jump"] = arm.animation_data.action
-
-    # ---- walk (in place, 1.1s loop)
-    new_action("walk")
-    L = 32
-    for f in range(0, L + 1, 4):
-        ph = f / L * 2 * math.pi
-        s = math.sin(ph)
-        kl = max(0, math.sin(ph + math.pi / 2))
-        kr = max(0, math.sin(ph - math.pi / 2))
-        pose = merge(arms_down(), {
-            "mixamorig:LeftUpLeg": [(X, -24 * s)], "mixamorig:RightUpLeg": [(X, 24 * s)],
-            "mixamorig:LeftLeg": [(X, 10 + 40 * kl)], "mixamorig:RightLeg": [(X, 10 + 40 * kr)],
-            "mixamorig:LeftFoot": [(X, -6 * s)], "mixamorig:RightFoot": [(X, 6 * s)],
-            "mixamorig:LeftArm": [(X, 16 * s)], "mixamorig:RightArm": [(X, -16 * s)],
-            "mixamorig:Spine1": [(Z, 4 * s)], "mixamorig:Hips": [(Z, -5 * s)],
-        })
-        bl.keyframe_pose(arm, None, f + 1, pose, hips_loc=(0, 0, -0.012 * abs(math.cos(ph))))
-    arm.animation_data.action.name = "walk"
-    arm.animation_data.action.use_fake_user = True
-    actions["walk"] = arm.animation_data.action
+    for name, keys in clip_keys(chibi).items():
+        arm.animation_data.action = None
+        for f, pose, hips_loc in keys:
+            bl.keyframe_pose(arm, None, f + 1, pose, hips_loc=hips_loc)
+        arm.animation_data.action.name = name
+        arm.animation_data.action.use_fake_user = True
+        actions[name] = arm.animation_data.action
     arm.animation_data.action = actions["idle"]
     return actions
 
@@ -1749,13 +1852,20 @@ def render_thumb(obj_names, path, target, dist, angle=20, res=256):
             o.hide_render = keep[o.name]
 
 
+# body file id -> outfit (outfits.py) of the later semi-real bodies
+NEW_BODIES = {10: 5, 11: 8, 12: 9}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--size", type=int, default=1024)
     ap.add_argument("--stage1-only", action="store_true")
     ap.add_argument("--no-draco", action="store_true")
-    args = ap.parse_args([a for a in sys.argv[1:]])
+    ap.add_argument("--parts", default="", help="comma list (e.g. body_10,acc_head_13): export only these, no base_rig")
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    args = ap.parse_args(argv)
+    parts = [p for p in args.parts.split(",") if p]
     os.makedirs(args.out, exist_ok=True)
     os.makedirs(os.path.join(args.out, "thumbs"), exist_ok=True)
     bl.reset_scene()
@@ -1769,12 +1879,20 @@ def main():
     for bid in (3, 4):
         obj, skin_mask = build_body(base, bid, mats)
         built[f"body_{bid:02d}"] = obj
+    for key, bid in NEW_BODIES.items():
+        if not parts or f"body_{key:02d}" in parts:
+            obj, skin_mask = build_body(base, bid, mats)
+            obj.name = f"body_{key:02d}"
+            built[obj.name] = obj
     built["hair_08"] = build_hair(base, 8, "bob", np.random.default_rng(8))
     built["hair_09"] = build_hair(base, 9, "long", np.random.default_rng(9))
-    built["acc_head_04"] = build_accessory(base, 4, mats)
-    built["acc_head_06"] = build_accessory(base, 6, mats)
-    built["acc_body_05"] = build_accessory(base, 5, mats)
-    built["acc_face_07"] = build_accessory(base, 7, mats)
+    hairs = (built["hair_08"], built["hair_09"])
+    bodies = [o for k, o in built.items() if k.startswith("body")]
+    for aid, kind in ((4, "head"), (6, "head"), (5, "body"), (7, "face"),
+                      (13, "head"), (14, "head"), (15, "face"), (16, "body")):
+        k = f"acc_{kind}_{aid:02d}"
+        if aid < 13 or not parts or k in parts:
+            built[k] = build_accessory(base, aid, mats, hairs=hairs, bodies=bodies)
     for o in built.values():
         o.parent = arm
         mod = o.modifiers.new("Armature", "ARMATURE")
@@ -1782,18 +1900,19 @@ def main():
     if args.stage1_only:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(args.out, "_stage1.blend"))
         return
+    export = parts or list(built)
+    # parts the thumbnails show with the exported ones
+    need = set(export) | ({"face_01", "body_03", "hair_08"} if parts else set())
     # ---- skin textures
-    for k in ("face_01", "face_02"):
-        finalize_skin(built[k], k, args.size, face=True)
-        print(f"[bake] skin {k}")
-    for k in ("body_03", "body_04"):
-        finalize_skin(built[k], k, args.size, face=False)
+    for k in [k for k in built if k.startswith(("face", "body")) and k in need]:
+        finalize_skin(built[k], k, args.size, face=k.startswith("face"))
         print(f"[bake] skin {k}")
     # ---- vertex AO (each part with sensible occluders)
-    occl = {"face_01": [], "face_02": [], "body_03": ["face_01"], "body_04": ["face_01"],
-            "hair_08": ["face_01"], "hair_09": ["face_01", "body_03"]}
+    occl = {"face_01": [], "face_02": [], "hair_08": ["face_01"], "hair_09": ["face_01", "body_03"]}
     for k, o in built.items():
-        oth = [built[x] for x in occl.get(k, [])]
+        if k not in need:
+            continue
+        oth = [built[x] for x in occl.get(k, ["face_01"] if k.startswith("body") else [])]
         ao = bl.bake_vertex_ao(o, others=oth, samples=40, distance=0.10 if k.startswith("hair") else 0.12)
         lift = 0.55 if k.startswith("hair") else 0.42
         apply_ao(o, ao, lift=lift)
@@ -1802,15 +1921,16 @@ def main():
     actions = build_actions(arm)
     # ---- thumbnails
     head_t = (0, 0, base.eye_c["l"][2] - 0.01)
-    for k, o in built.items():
+    for k in export:
         if k.startswith("face"):
             names, tgt, dist = [k], head_t, 0.62
         elif k.startswith("body"):
             names, tgt, dist = [k, "face_01"], (0, 0, 0.82), 3.4
         elif k.startswith("hair"):
             names, tgt, dist = [k, "face_01"], (0, 0, head_t[2] - (0.07 if k == "hair_09" else 0.0)), 0.8 if k == "hair_08" else 1.05
-        elif k == "acc_body_05":
-            names, tgt, dist = [k, "face_01", "body_03"], (0, 0, base.bone("Neck")["head"][2] + 0.03), 0.55
+        elif k.startswith("acc_body"):
+            dz = 0.03 if k == "acc_body_05" else -0.01
+            names, tgt, dist = [k, "face_01", "body_03"], (0, 0, base.bone("Neck")["head"][2] + dz), 0.55
         else:
             names, tgt, dist = [k, "face_01", "hair_08"], head_t, 0.75
         render_thumb(names, os.path.join(args.out, "thumbs", f"{k}.webp"), tgt, dist)
@@ -1818,13 +1938,16 @@ def main():
     arm.animation_data.action = None
     for pb in arm.pose.bones:
         pb.rotation_quaternion = (1, 0, 0, 0); pb.location = (0, 0, 0)
-    bl.export_glb(os.path.join(args.out, "base_rig.glb"), [arm], animations=True, draco=False)
-    for k, o in built.items():
+    if not parts:
+        bl.export_glb(os.path.join(args.out, "base_rig.glb"), [arm], animations=True, draco=False)
+    for k in export:
+        o = built[k]
         bl.export_glb(os.path.join(args.out, f"{k}.glb"), [o, arm], animations=False, draco=not args.no_draco)
         print(f"[export] {k}.glb {os.path.getsize(os.path.join(args.out, f'{k}.glb')) / 1024:.0f} KB")
     # ---- metadata for the catalog
     tris = {}
-    for k, o in built.items():
+    for k in export:
+        o = built[k]
         tris[k] = sum(len(p.vertices) - 2 for p in o.data.polygons)
     json.dump(dict(z_cut=float(base.z_cut), tris=tris, height=float(base.V[base.bm.groups["body"], 2].max()),
                    faces={k: v["label"] for k, v in FACES.items()}),

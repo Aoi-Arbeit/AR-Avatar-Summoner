@@ -12,16 +12,12 @@ import math
 import numpy as np
 from mathutils import Vector
 
-import bl
+import bl  # noqa: F401  (meshkit builds the meshes)
 from build_assets import bvh_from
+from meshkit import Builder, _frame, _norm
 
 HEAD = "mixamorig:Head"
 RIBBON_SCALE = 1.3
-
-
-def _norm(v):
-    v = np.asarray(v, float)
-    return v / (np.linalg.norm(v) + 1e-12)
 
 
 def hair_point(info, th, zn, extra=0.0):
@@ -34,96 +30,6 @@ def hair_point(info, th, zn, extra=0.0):
     p = C + d * ra
     n = _norm((p - C) / (ra * ra))
     return p, n
-
-
-class Builder:
-    """Collects quads / tris with per-vertex normals, a material per face and a bone weight set."""
-
-    def __init__(self):
-        self.V, self.N, self.F, self.M, self.Wt = [], [], [], [], []
-
-    def grid(self, P, N, mat, wts, closed_u=True, cap0=None, cap1=None):
-        """P, N: (nv, nu, 3) rows along v, columns around u."""
-        nv, nu = P.shape[:2]
-        off = len(self.V)
-        self.V += list(P.reshape(-1, 3))
-        self.N += list(N.reshape(-1, 3))
-        self.Wt += [wts] * (nv * nu)
-        cols = nu if closed_u else nu - 1
-        for i in range(nv - 1):
-            for j in range(cols):
-                j1 = (j + 1) % nu
-                self.F.append((off + i * nu + j, off + i * nu + j1, off + (i + 1) * nu + j1, off + (i + 1) * nu + j))
-                self.M.append(mat)
-        for row, cap, sgn in ((0, cap0, -1), (nv - 1, cap1, 1)):
-            if cap is None:
-                continue
-            ci = len(self.V)
-            self.V.append(P[row].mean(0))
-            self.N.append(_norm(cap) if np.ndim(cap) else _norm(P[row].mean(0) - P[max(0, min(nv - 1, row - sgn))].mean(0)))
-            self.Wt.append(wts)
-            for j in range(nu):
-                j1 = (j + 1) % nu
-                self.F.append((ci, off + row * nu + j, off + row * nu + j1))
-                self.M.append(mat)
-
-    def tube(self, path, radius, mat, wts, closed=False, k=10, flat=1.0, up=None):
-        """Sweep an ellipse (radius, radius × flat along `up`) along a polyline."""
-        path = np.asarray(path, float)
-        n = len(path)
-        P, N = [], []
-        for i in range(n):
-            if closed:
-                t = path[(i + 1) % n] - path[(i - 1) % n]
-            else:
-                t = path[min(i + 1, n - 1)] - path[max(i - 1, 0)]
-            t = _norm(t)
-            u0 = np.array(up if up is not None else [0, 0, 1.0])
-            if abs(t @ _norm(u0)) > 0.95:
-                u0 = np.array([0, 1.0, 0])
-            a = _norm(np.cross(t, u0))
-            b = np.cross(a, t)
-            r = radius(i / max(n - 1, 1)) if callable(radius) else radius
-            ring, nr = [], []
-            for j in range(k):
-                ph = 2 * math.pi * j / k
-                ring.append(path[i] + a * math.cos(ph) * r + b * math.sin(ph) * r * flat)
-                nr.append(_norm(a * math.cos(ph) * flat + b * math.sin(ph)))
-            P.append(ring); N.append(nr)
-        P, N = np.array(P), np.array(N)
-        if closed:
-            P = np.concatenate([P, P[:1]]); N = np.concatenate([N, N[:1]])
-            self.grid(P, N, mat, wts)
-        else:
-            self.grid(P, N, mat, wts, cap0=-(path[1] - path[0]), cap1=path[-1] - path[-2])
-
-    def ellipsoid(self, c, axes, frame, mat, wts, nu=16, nv=10, shape=None):
-        """frame: (3,3) rows = local x, y, z directions; shape(s, phi) -> (rx, ry, rz) scale override."""
-        P, N = [], []
-        for i in range(nv + 1):
-            la = -math.pi / 2 + math.pi * i / nv
-            row, nr = [], []
-            for j in range(nu):
-                lo = 2 * math.pi * j / nu
-                d = np.array([math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)])
-                ax = np.array(axes, float)
-                p = d * ax
-                row.append(c + p @ frame)
-                nr.append(_norm((d / ax) @ frame))
-            P.append(row); N.append(nr)
-        self.grid(np.array(P), np.array(N), mat, wts)
-
-    def mesh(self, name, mats, bone_names):
-        W = {b: np.array([w.get(b, 0.0) for w in self.Wt]) for b in bone_names}
-        return bl.make_mesh(name, np.array(self.V), self.F, self.M, mats, weights=W, normals=np.array(self.N))
-
-
-def _frame(n, hint_up=(0, 0, 1.0)):
-    """Tangent frame on a surface: u = sideways (horizontal), v = up along the surface, n = out."""
-    n = _norm(n)
-    u = _norm(np.cross(np.array(hint_up), n))
-    v = np.cross(n, u)
-    return u, v, n
 
 
 # ----------------------------------------------------------------- head
@@ -299,4 +205,256 @@ def build_muffler(neck_c, ring_r, z_ring, chest_front, bone_names, name="acc_bod
         a = end + side * (k / 4 - 0.5) * 0.026
         B.tube([a, a + d * 0.006, a + d * 0.013], lambda s: 0.0026 * (1 - 0.6 * s), "MAT_Accessory", w, k=6)
     M = {"MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.85, 0.30, 0.28), roughness=0.9)}
+    return B.mesh(name, M, bone_names)
+
+
+def hair_envelope(info, hair_objs, nth=48, nzn=14):
+    """Outer surface of the hairstyles, as extra(th, zn): how far beyond the hair_point() ellipsoid the
+    outermost hair lies in that direction (rays cast inwards, smoothed). Hats follow it so they sit on the hair."""
+    V, F = [], []
+    for o in hair_objs:
+        co = np.empty(len(o.data.vertices) * 3)
+        o.data.vertices.foreach_get("co", co)
+        off = len(V)
+        V += list(co.reshape(-1, 3))
+        F += [tuple(off + i for i in p.vertices) for p in o.data.polygons]
+    bvh = bvh_from(np.array(V), F)
+    ths = np.linspace(0, 2 * math.pi, nth, endpoint=False)
+    zns = np.linspace(0.0, 1.0, nzn)
+    E = np.zeros((nth, nzn))
+    for i, th in enumerate(ths):
+        for j, zn in enumerate(zns):
+            p0, n0 = hair_point(info, th, min(zn, 0.999))
+            hit, _, _, _ = bvh.ray_cast(Vector(p0 + n0 * 0.3), Vector(-n0))
+            E[i, j] = max(0.0, float((np.array(hit) - p0) @ n0)) if hit is not None else 0.0
+    for _ in range(3):   # smooth (around and up)
+        E = (np.roll(E, 1, 0) + 2 * E + np.roll(E, -1, 0)) / 4
+        E[:, 1:-1] = (E[:, :-2] + 2 * E[:, 1:-1] + E[:, 2:]) / 4
+
+    def extra(th, zn):
+        x = (th % (2 * math.pi)) / (2 * math.pi) * nth
+        i0 = int(x) % nth
+        fx = x - int(x)
+        y = min(max(zn, 0.0), 1.0) * (nzn - 1)
+        j0 = min(int(y), nzn - 2)
+        fy = y - j0
+        a = E[i0, j0] * (1 - fx) + E[(i0 + 1) % nth, j0] * fx
+        b = E[i0, j0 + 1] * (1 - fx) + E[(i0 + 1) % nth, j0 + 1] * fx
+        return float(a * (1 - fy) + b * fy)
+    return extra
+
+# ----------------------------------------------------------------- later accessories
+def _closed_band(B, rows, mat, w):
+    """rows: list of cross-section polygons (same point count) along a closed loop → closed tube-like band"""
+    P = np.array(rows + rows[:1])
+    c = P.mean(axis=(0, 1))
+    N = np.array([[_norm(q - c) for q in r] for r in P])
+    B.grid(P, N, mat, w, closed_u=True)
+
+
+def build_cap(info, bone_names, name="acc_head_128", env=lambda th, zn: 0.0):
+    """Baseball cap: a dome over the hair (lower at the front), a curved visor and a button on top."""
+    B = Builder()
+    w = {HEAD: 1.0}
+    nu, nv = 32, 10
+    for extra, flip in ((0.012, False), (0.004, True)):         # outer / inner shell over the hair, joined at the rim
+        P, N = [], []
+        for i in range(nv + 1):
+            row, nr = [], []
+            for j in range(nu):
+                th = 2 * math.pi * j / nu
+                zn0 = 0.30 + 0.16 * (1 - math.cos(th)) / 2   # rim: low at the front, higher at the back
+                zn = zn0 + (0.999 - zn0) * (i / nv) ** 0.9
+                p, n = hair_point(info, th, zn, extra=extra + env(th, zn))
+                row.append(p); nr.append(-n if flip else n)
+            P.append(row); N.append(nr)
+        P, N = np.array(P), np.array(N)
+        if flip:
+            P, N = P[::-1], N[::-1]
+        B.grid(P, N, "MAT_Accessory", w)
+        if not flip:
+            rim_out = P[0]
+        else:
+            rim_in = P[-1]
+    # rim: join outer and inner shells
+    B.grid(np.array([rim_in, rim_out]), np.array([[_norm(q - info["center"]) for q in rim_in]] * 2), "MAT_Accessory", w)
+    # visor: from the front rim forwards and a little down, curved across
+    vis_rows = []
+    for th in np.linspace(-1.05, 1.05, 15):
+        p, n = hair_point(info, th, 0.30, extra=0.012 + env(th, 0.30))
+        fwd = np.array([0.0, -1.0, -0.18])
+        reach = 0.085 * math.cos(th * 0.75) ** 0.8
+        vis_rows.append([p, p + _norm(fwd) * reach + np.array([0, 0, -0.004])])
+    V = np.array(vis_rows)                                      # (15, 2, 3): across × out
+    T = 0.0035
+    P = np.concatenate([V[:, ::1] + np.array([0, 0, T]), V[:, ::-1] - np.array([0, 0, T])], axis=1)  # loop top → bottom
+    N = np.zeros_like(P)
+    N[:, :2] = np.array([0, 0, 1.0]); N[:, 2:] = np.array([0, 0, -1.0])
+    B.grid(P, N, "MAT_Accessory", w, closed_u=True, cap0=np.array([-1.0, 0, 0]), cap1=np.array([1.0, 0, 0]))
+    top, n = hair_point(info, 0.0, 0.999, extra=0.012 + env(0.0, 0.999))
+    B.ellipsoid(top + n * 0.002, (0.009, 0.009, 0.005), np.eye(3), "MAT_Accessory", w)
+    M = {"MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.86, 0.22, 0.22), roughness=0.7)}
+    return B.mesh(name, M, bone_names)
+
+
+def build_bunny_ears(info, bone_names, name="acc_head_129"):
+    """Long rabbit ears on a thin band: the right one bends over at the tip."""
+    B = Builder()
+    w = {HEAD: 1.0}
+    # head band over the top (left side → right side)
+    path = [hair_point(info, th, 0.30 + 0.70 * math.cos(th * 0.5) ** 2, extra=0.010)[0]
+            for th in np.linspace(-math.pi / 2, math.pi / 2, 21)]
+    B.tube(path, 0.0045, "MAT_Accessory", w, k=8, flat=0.5)
+    for side in (-1, 1):
+        p, n = hair_point(info, side * 0.42, 0.86, extra=0.008)
+        axis = _norm(n * 0.35 + np.array([side * 0.10, 0.08, 0.93]))
+        f = np.array([0, -1.0, 0]); f = _norm(f - (f @ axis) * axis)
+        sd = _norm(np.cross(axis, f))
+        H = 0.17
+        bend = 0.75 if side < 0 else 0.0                  # the right ear flops forwards from 55 %
+        ns, nu = 16, 14
+
+        def ear(width, depth, height, front, mat):
+            P, N = [], []
+            for i in range(ns + 1):
+                s = i / ns
+                a = axis
+                c = p + axis * height * min(s, 0.55)
+                if s > 0.55:                               # past the bend: continue along a rotated axis
+                    ang = bend * (s - 0.55) / 0.45 * 1.4
+                    a = _norm(axis * math.cos(ang) + f * math.sin(ang))
+                    c = c + a * height * (s - 0.55)
+                wd = width * (0.55 + 0.45 * math.sin(math.pi * min(1.0, s * 1.15)) ** 0.6) * (1 - s ** 6) + 0.0015
+                dp = depth * (1 - s ** 4) + 0.0012
+                fa = _norm(f - (f @ a) * a)
+                row, nr = [], []
+                for j in range(nu):
+                    ph = 2 * math.pi * j / nu
+                    row.append(c + fa * front + sd * math.cos(ph) * wd + fa * math.sin(ph) * dp)
+                    nr.append(_norm(sd * math.cos(ph) * dp + fa * math.sin(ph) * wd))
+                P.append(row); N.append(nr)
+            B.grid(np.array(P), np.array(N), mat, w, cap0=-axis, cap1=axis)
+        ear(0.030, 0.011, H, 0.0, "MAT_Accessory")
+        ear(0.018, 0.004, H * 0.95, 0.008, "MAT_AccessoryInner")
+    M = {"MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.97, 0.96, 0.95), roughness=0.8),
+         "MAT_AccessoryInner": bl.pbr_material("MAT_AccessoryInner", base_color=(1.0, 0.70, 0.76), roughness=0.8)}
+    return B.mesh(name, M, bone_names)
+
+
+def build_crown(info, bone_names, name="acc_head_130", env=lambda th, zn: 0.0):
+    """Small golden crown sitting tilted on the upper right of the head, five points with jewels."""
+    B = Builder()
+    w = {HEAD: 1.0}
+    p, n = hair_point(info, -0.40, 0.86, extra=env(-0.40, 0.86) - 0.004)
+    axis = _norm(n * 0.6 + np.array([0, 0, 1.0]) * 0.4)
+    u = _norm(np.cross(axis, np.array([0, -1.0, 0])))
+    v = np.cross(axis, u)
+    R, h_band, h_spike, T, nseg, spikes = 0.058, 0.024, 0.034, 0.0045, 60, 5
+    rows = []
+    for k in range(nseg):
+        a = 2 * math.pi * k / nseg
+        ph = (a / (2 * math.pi) * spikes) % 1.0
+        top = h_band + h_spike * (1 - abs(ph - 0.5) * 2) ** 1.5
+        d = u * math.cos(a) + v * math.sin(a)
+        base = p + d * R
+        rows.append([base + d * T, base + d * T + axis * top, base - d * T * 0.2 + axis * top, base - d * T * 0.2])
+    _closed_band(B, rows, "MAT_Accessory", w)
+    for k in range(spikes):
+        a = 2 * math.pi * (k + 0.5) / spikes
+        d = u * math.cos(a) + v * math.sin(a)
+        B.ellipsoid(p + d * (R + T * 0.5) + axis * (h_band + h_spike + 0.004), (0.0065, 0.0065, 0.0065),
+                    np.eye(3), "MAT_AccessoryInner", w, nu=10, nv=6)
+        B.ellipsoid(p + d * (R + T * 1.2) + axis * h_band * 0.5, (0.0058, 0.0058, 0.0035),
+                    np.array([np.cross(axis, d), axis, d]), "MAT_AccessoryInner", w, nu=10, nv=6)
+    M = {"MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.98, 0.78, 0.26), roughness=0.35, metallic=0.6),
+         "MAT_AccessoryInner": bl.pbr_material("MAT_AccessoryInner", base_color=(0.85, 0.12, 0.30), roughness=0.2)}
+    return B.mesh(name, M, bone_names)
+
+
+def build_sunglasses(info, bone_names, name="acc_face_131"):
+    """Sunglasses: rounded-square dark lenses in a black frame, a bridge and temples into the hair."""
+    B = Builder()
+    w = {HEAD: 1.0}
+    bvh = bvh_from(info["Vh"], info["Fh"])
+    HW, HH = 0.054, 0.042
+    rims = {}
+    for side in (-1, 1):
+        x = side * info["eye_x"]
+        o = np.array([x, info["center"][1] - 0.5, info["eye_z"]])
+        hit, nrm, _, _ = bvh.ray_cast(Vector(o), Vector((0, 1, 0)))
+        hp, hn = np.array(hit), _norm(np.array(nrm))
+        nn = _norm(hn * 0.25 + np.array([0, -1.0, 0]) * 0.75)
+        c = hp + nn * 0.022
+        u = _norm(np.cross(np.array([0, 0, 1.0]), nn))
+        v = np.cross(nn, u)
+        ring = []
+        for a in np.linspace(0, 2 * math.pi, 48, endpoint=False):
+            ca, sa = math.cos(a), math.sin(a)
+            px = HW * np.sign(ca) * abs(ca) ** 0.55
+            pz = HH * np.sign(sa) * abs(sa) ** 0.55 - 0.006 * (sa < 0) * abs(ca)   # slightly narrower at the bottom
+            ring.append(c + u * px + v * pz)
+        B.tube(ring, 0.0030, "MAT_Accessory", w, closed=True, k=8, up=nn)
+        # lens: a thin closed disc
+        B.ellipsoid(c, (HW * 0.98, HH * 0.98, 0.0025), np.array([u, v, nn]), "MAT_Shade", w, nu=24, nv=6)
+        rims[side] = (c, u, v, nn)
+    cl, ul, vl, _ = rims[1]
+    cr, ur, vr, _ = rims[-1]
+    a = cl - ul * HW * 0.98 + vl * HH * 0.45
+    b = cr + ur * HW * 0.98 + vr * HH * 0.45
+    B.tube([a + (b - a) * t + np.array([0, -0.002, 0.003]) * math.sin(math.pi * t) for t in np.linspace(0, 1, 9)],
+           0.0026, "MAT_Accessory", w, k=8)
+    C, ax, by = info["center"], info["a"], info["b"]
+    for side in (-1, 1):
+        c, u, v, nn = rims[side]
+        outer = c + _norm(np.array([side, 0, 0]) - (np.array([side, 0, 0]) @ nn) * nn) * HW + v * HH * 0.45
+        pts = [outer] + [np.array([side * (ax + 0.006) * math.sin(th), C[1] - (by + 0.006) * math.cos(th), info["eye_z"] + 0.014])
+                         for th in np.linspace(0.95, 1.75, 7)]
+        B.tube(pts, 0.0024, "MAT_Accessory", w, k=6)
+    M = {"MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.07, 0.07, 0.08), roughness=0.3),
+         "MAT_Shade": bl.pbr_material("MAT_Shade", base_color=(0.10, 0.12, 0.20), roughness=0.1)}
+    return B.mesh(name, M, bone_names)
+
+
+def build_bowtie(neck_c, z, chest_front, bone_names, name="acc_body_132"):
+    """Bow tie at the collar front: two puffy loops and a knot, Spine2."""
+    B = Builder()
+    w = {"mixamorig:Spine2": 1.0}
+    y = chest_front(neck_c[0], z) - 0.010
+    c = np.array([neck_c[0], y, z])
+    fr = np.array([[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]])     # local x across, y up, z out (towards the front)
+    B.ellipsoid(c + np.array([0, -0.002, 0]), (0.0085, 0.010, 0.0075), fr, "MAT_Accessory", w)
+    for sx in (-1, 1):
+        lf = np.array([[sx * 0.97, 0, 0.24], [0, 0, 1.0], [0, -1.0, 0]])
+        lf[0] = _norm(lf[0])
+        B.ellipsoid(c + np.array([sx * 0.022, 0.001, 0.0]), (0.022, 0.016, 0.0075), lf, "MAT_Accessory", w)
+    M = {"MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.78, 0.12, 0.18), roughness=0.5)}
+    return B.mesh(name, M, bone_names)
+
+
+def build_wings(sp_c, z, back_y, bone_names, name="acc_body_133", span=0.21, height=0.16):
+    """Little angel wings on the back: two feathered slabs angled backwards and outwards, Spine2.
+    sp_c: (x, y) of the spine axis; back_y(x, z) -> rear-most y of the body there."""
+    B = Builder()
+    w = {"mixamorig:Spine2": 1.0}
+    T = 0.006
+    for sx in (-1, 1):
+        root = np.array([sp_c[0] + sx * 0.018, back_y(sx * 0.018, z) + 0.006, z])
+        out = _norm(np.array([sx * 0.85, 0.52, 0.10]))            # wing plane: out + up
+        up = np.array([0, 0, 1.0])
+        nrm = _norm(np.cross(out, up)) * sx                       # plane normal
+        # outline in (s along `out`, t along `up`): rounded top edge, three feather scallops below
+        outline = []
+        for a in np.linspace(0, 1, 18):                           # top edge: root → tip, arching up
+            outline.append((a, 0.25 + 0.55 * math.sin(math.pi * min(1.0, a * 0.9)) ** 0.7 + 0.2 * a))
+        for k, (s0, s1) in enumerate(((1.0, 0.70), (0.70, 0.40), (0.40, 0.05))):   # scallops tip → root
+            for b in np.linspace(0, 1, 8)[1:]:
+                sv = s0 + (s1 - s0) * b
+                low = -0.15 - 0.25 * (1 - k / 3) * math.sin(math.pi * b) - 0.10 * (1 - sv)
+                outline.append((sv, low * (0.6 + 0.4 * sv)))
+        pts = [root + out * s * span + up * t * height for s, t in outline]
+        c = np.mean(pts, axis=0)
+        P = np.array([[c + nrm * T / 2, q + nrm * T / 2, q - nrm * T / 2, c - nrm * T / 2] for q in pts + pts[:1]])
+        N = np.array([[nrm, _norm(nrm + (q - c) * 3), _norm(-nrm + (q - c) * 3), -nrm] for q in pts + pts[:1]])
+        B.grid(P, N, "MAT_Accessory", w, closed_u=False)
+    M = {"MAT_Accessory": bl.pbr_material("MAT_Accessory", base_color=(0.98, 0.97, 0.96), roughness=0.75)}
     return B.mesh(name, M, bone_names)

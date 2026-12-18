@@ -363,10 +363,13 @@ def bone_world_rot_to_local(arm_obj, bone_name, axis, angle_deg):
 
 
 def keyframe_pose(arm_obj, action, frame, rots: dict, hips_loc=None):
-    """rots: bone -> list of (axis, deg) applied in order (armature space)."""
+    """rots: bone -> list of (axis, deg) applied in order (armature space).
+    axis "twist" = the bone's own rest direction (head → tail), e.g. turning the forearm / wrist."""
     for pb in arm_obj.pose.bones:
         q = Quaternion()
         for axis, deg in rots.get(pb.name, []):
+            if axis == "twist":
+                axis = tuple(arm_obj.data.bones[pb.name].vector)
             q = bone_world_rot_to_local(arm_obj, pb.name, axis, deg) @ q
         pb.rotation_quaternion = q
         pb.keyframe_insert("rotation_quaternion", frame=frame)

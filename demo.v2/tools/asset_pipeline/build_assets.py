@@ -23,6 +23,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
 import mhcore as mc  # noqa: E402
+import outfits  # noqa: E402
 import textures as T  # noqa: E402
 
 import bpy  # noqa: E402
@@ -650,6 +651,8 @@ def body_spec(base: Base, bid):
     knee_z = base.bone("LeftLeg")["head"][2]
     ankle_z = base.bone("LeftFoot")["head"][2]
     lab = np.array(["skin"] * len(V), dtype=object)
+    if bid in (7, 8, 9):   # later outfits: outfits.py
+        return outfits.body_spec(base, bid, q, neckline_ok)
     if bid == 3:   # sweat + denim + sneakers
         top = neckline_ok(base, V, 0.080, 0.050, 0.012) & (q["hand"] < 0.25) & (z > hips_z - 0.07)
         bottom = (z <= hips_z - 0.07 + 1e-9) & (q["foot"] < 0.35) & (z > ankle_z + 0.012)
@@ -697,6 +700,8 @@ def hem_planes(base, bid):
     pl = {}
     def add(a, b, planes):
         pl[(a, b)] = planes; pl[(b, a)] = planes
+    if bid in (7, 8, 9):
+        return outfits.hem_planes(base, bid)
     wrist = []
     for sd in ("Left", "Right"):
         h = base.bone(f"{sd}Hand")["head"]; fa = base.bone(f"{sd}ForeArm")
@@ -859,10 +864,10 @@ def build_body(base: Base, bid, mats: Mats, preview=False):
         ts = tsel[torso_like]
         if len(ts):
             t0 = spec["top"][1]
-            disp[ts] = drape_offsets(base, V0, N0, orig[ts], t0, k=0.25 if bid in (3, 6) else 0.6)
+            disp[ts] = drape_offsets(base, V0, N0, orig[ts], t0, k=0.25 if bid in outfits.LOOSE_TOP else 0.6)
         # sleeves: looser near cuff for sweat
         arm_sel = tsel[~torso_like]
-        if bid in (3, 6):
+        if bid in outfits.LOOSE_TOP:
             disp[arm_sel] = spec["top"][1] * 0.75
     # blend thickness smoothly across the garment (no steps between torso drape and sleeves)
     nbn = adjacency(len(P), nfaces)
@@ -930,17 +935,19 @@ def build_body(base: Base, bid, mats: Mats, preview=False):
     for b in W:
         W[b] = np.concatenate([W[b], sh["W"][b]])
     # --- skirt for body 4
-    if bid in (4, 5):
-        sk = build_skirt(base, dress=bid == 5)
+    if bid in outfits.SKIRTS:
+        sk = build_skirt(base, dress=outfits.SKIRTS[bid] == "dress")
         off = len(P)
         P = np.concatenate([P, sk["V"]]); Nout = np.concatenate([Nout, sk["N"]])
         nfaces += [tuple(i + off for i in f) for f in sk["F"]]
-        nmats += ["MAT_Top" if bid == 5 else "MAT_Bottom"] * len(sk["F"]); nuv += sk["UV"]; nkind += ["skirt"] * len(sk["F"])
+        nmats += ["MAT_Top" if outfits.SKIRTS[bid] == "dress" else "MAT_Bottom"] * len(sk["F"]); nuv += sk["UV"]; nkind += ["skirt"] * len(sk["F"])
         for b in W:
             W[b] = np.concatenate([W[b], sk["W"][b]])
     # --- materials
     M = {"MAT_Skin": bl.pbr_material("MAT_Skin_body", base_color=(1.0, 0.80, 0.70), roughness=0.8)}  # same tone as anime.SKIN (face)
-    if bid == 3:
+    if bid in (7, 8, 9):
+        M.update(outfits.materials(bid, mats))
+    elif bid == 3:
         M["MAT_Top"] = mats.cloth("MAT_Top", "jersey", (0.80, 0.80, 0.78), 0.85, 3.0, 0.9, sheen=0.3)
         M["MAT_Bottom"] = mats.cloth("MAT_Bottom", "denim", (0.32, 0.42, 0.58), 0.8, 5.0, 1.0)
         M["MAT_Shoes"] = mats.cloth("MAT_Shoes", "leather", (0.92, 0.92, 0.92), 0.55, 4.0, 0.6)
@@ -960,7 +967,7 @@ def build_body(base: Base, bid, mats: Mats, preview=False):
         M["MAT_Inner"] = mats.cloth("MAT_Inner", "jersey", (0.08, 0.08, 0.1), 0.9, 3.0, 0.6)
         M["MAT_Shoes"] = mats.cloth("MAT_Shoes", "leather", (0.12, 0.07, 0.05), 0.32, 4.0, 0.5)
         M["MAT_Sock"] = mats.cloth("MAT_Sock", "knit_rib", (0.12, 0.13, 0.18), 0.9, 3.0, 0.8)
-    M["MAT_ShoeSole"] = mats.cloth("MAT_ShoeSole", "rubber", (0.9, 0.88, 0.84) if bid in (3, 6) else (0.1, 0.08, 0.07), 0.7, 3.0, 0.5)
+    M["MAT_ShoeSole"] = mats.cloth("MAT_ShoeSole", "rubber", (0.9, 0.88, 0.84) if bid in outfits.SNEAKERS else (0.1, 0.08, 0.07), 0.7, 3.0, 0.5)
     orig_uv = [list(u) for u in nuv]
     obj = bl.make_mesh(f"body_{bid:02d}", P, nfaces, nmats, M, uv_per_corner=nuv, extra_uv={"orig": orig_uv},
                        weights=W, normals=Nout)
@@ -975,7 +982,7 @@ def build_body(base: Base, bid, mats: Mats, preview=False):
 
 def shoe_collar_z(base, bid):
     ankle_z = base.bone("LeftFoot")["head"][2]
-    return ankle_z + (0.004 if bid in (3, 6) else -0.012)
+    return ankle_z + (0.004 if bid in outfits.SNEAKERS else -0.012)
 
 
 def build_shoes(base: Base, bid):
@@ -983,7 +990,7 @@ def build_shoes(base: Base, bid):
     V0 = base.V
     q = region_quantities(base)
     collar = shoe_collar_z(base, bid)
-    sneaker = bid in (3, 6)
+    sneaker = bid in outfits.SNEAKERS
     side_m, top_m = (0.0085, 0.011) if sneaker else (0.0045, 0.0055)
     sole_h = 0.022 if sneaker else 0.010
     allV, allF, allUV, allM, allN, allW = [], [], [], [], [], {b: [] for b in base.bone_names}
@@ -1599,114 +1606,20 @@ def build_accessory(base: Base, aid, mats: Mats):
 
 
 # ============================================================== ANIMATIONS
-def build_actions(arm):
+def build_actions(arm, chibi=False):
+    """Bake the motion clips of clips.py (shared by every style; patch_clips.py re-writes them without Blender)."""
     import bpy
-    Y = (0, 1, 0); X = (1, 0, 0); Z = (0, 0, 1)
+    from clips import FPS, clip_keys
     arm.animation_data_create()
-    def new_action(name):
-        arm.animation_data.action = None
-        return name
-
-    def arms_down(extra_l=0.0, extra_r=0.0):
-        return {"mixamorig:LeftArm": [(Y, 33 + extra_l)], "mixamorig:RightArm": [(Y, -33 - extra_r)],
-                "mixamorig:LeftForeArm": [(Z, -8)], "mixamorig:RightForeArm": [(Z, 8)]}
-
-    def merge(*ds):
-        out = {}
-        for d in ds:
-            for k, v in d.items():
-                out.setdefault(k, []).extend(v)
-        return out
-
-    fps = 30
-    bpy.context.scene.render.fps = fps
+    bpy.context.scene.render.fps = FPS
     actions = {}
-
-    # ---- idle (4s loop)
-    for f in range(0, 121, 10):
-        t = f / 120 * 2 * math.pi
-        breath = math.sin(t * 2)
-        sway = math.sin(t)
-        pose = merge(arms_down(2 * breath * 0.5, 2 * breath * 0.5), {
-            "mixamorig:Spine1": [(X, 1.2 * breath)],
-            "mixamorig:Spine2": [(X, 0.8 * breath)],
-            "mixamorig:Neck": [(X, -0.8 * breath)],
-            "mixamorig:Head": [(Z, 3.0 * math.sin(t + 0.6)), (X, 1.5 * math.sin(t * 2 + 1))],
-            "mixamorig:Hips": [(Y, 1.2 * sway)],
-            "mixamorig:Spine": [(Y, -1.0 * sway)],
-            "mixamorig:LeftUpLeg": [(Y, -1.2 * sway)], "mixamorig:RightUpLeg": [(Y, -1.2 * sway)],
-            "mixamorig:LeftHandIndex1": [(Y, 8)], "mixamorig:LeftHandMiddle1": [(Y, 12)], "mixamorig:LeftHandRing1": [(Y, 16)], "mixamorig:LeftHandPinky1": [(Y, 20)],
-            "mixamorig:RightHandIndex1": [(Y, -8)], "mixamorig:RightHandMiddle1": [(Y, -12)], "mixamorig:RightHandRing1": [(Y, -16)], "mixamorig:RightHandPinky1": [(Y, -20)],
-        })
-        bl.keyframe_pose(arm, None, f + 1, pose, hips_loc=(0.006 * sway, 0, -0.002 * abs(sway)))
-    arm.animation_data.action.name = "idle"
-    arm.animation_data.action.use_fake_user = True
-    actions["idle"] = arm.animation_data.action
-
-    idle0 = None
-
-    # ---- wave (2.6s)
-    new_action("wave")
-    keys = [0, 10, 20, 30, 40, 50, 60, 70, 78]
-    for f in keys:
-        if f in (0, 78):
-            up = 0.0
-        elif f == 10:
-            up = 0.85
-        else:
-            up = 1.0
-        osc = 0 if f in (0, 10, 78) else (1 if (f // 10) % 2 == 0 else -1)
-        pose = merge(arms_down(), {
-            "mixamorig:RightArm": [(Y, -110 * up), (X, -10 * up)],
-            "mixamorig:RightForeArm": [(Y, -35 * up + 22 * osc * up), (Z, -10 * up)],
-            "mixamorig:RightHand": [(Y, 10 * osc * up)],
-            "mixamorig:Head": [(Z, -6 * up), (X, -3 * up)],
-            "mixamorig:Spine1": [(Y, 3 * up)],
-        })
-        bl.keyframe_pose(arm, None, f + 1, pose)
-    arm.animation_data.action.name = "wave"
-    arm.animation_data.action.use_fake_user = True
-    actions["wave"] = arm.animation_data.action
-
-    # ---- jump (1.8s)
-    new_action("jump")
-    seq = [  # frame, crouch(0..1), air(0..1), arms
-        (0, 0.0, 0.0, 0.0), (10, 1.0, 0.0, -1.0), (16, 0.2, 0.6, 1.0), (22, 0.0, 1.0, 1.0),
-        (30, 0.1, 0.4, 0.6), (34, 0.8, 0.0, -0.3), (44, 0.2, 0.0, 0.0), (54, 0.0, 0.0, 0.0)]
-    for f, cr, air, ar in seq:
-        pose = merge(arms_down(), {
-            "mixamorig:LeftUpLeg": [(X, -45 * cr)], "mixamorig:RightUpLeg": [(X, -45 * cr)],
-            "mixamorig:LeftLeg": [(X, 85 * cr)], "mixamorig:RightLeg": [(X, 85 * cr)],
-            "mixamorig:LeftFoot": [(X, -40 * cr)], "mixamorig:RightFoot": [(X, -40 * cr)],
-            "mixamorig:Spine": [(X, 14 * cr)], "mixamorig:Spine1": [(X, 6 * cr)],
-            "mixamorig:Head": [(X, -12 * cr)],
-            "mixamorig:LeftArm": [(X, 35 * ar), (Y, -40 * max(ar, 0))],
-            "mixamorig:RightArm": [(X, 35 * ar), (Y, 40 * max(ar, 0))],
-        })
-        bl.keyframe_pose(arm, None, f + 1, pose, hips_loc=(0, 0.02 * cr, -0.13 * cr + 0.22 * air))
-    arm.animation_data.action.name = "jump"
-    arm.animation_data.action.use_fake_user = True
-    actions["jump"] = arm.animation_data.action
-
-    # ---- walk (in place, 1.1s loop)
-    new_action("walk")
-    L = 32
-    for f in range(0, L + 1, 4):
-        ph = f / L * 2 * math.pi
-        s = math.sin(ph)
-        kl = max(0, math.sin(ph + math.pi / 2))
-        kr = max(0, math.sin(ph - math.pi / 2))
-        pose = merge(arms_down(), {
-            "mixamorig:LeftUpLeg": [(X, -24 * s)], "mixamorig:RightUpLeg": [(X, 24 * s)],
-            "mixamorig:LeftLeg": [(X, 10 + 40 * kl)], "mixamorig:RightLeg": [(X, 10 + 40 * kr)],
-            "mixamorig:LeftFoot": [(X, -6 * s)], "mixamorig:RightFoot": [(X, 6 * s)],
-            "mixamorig:LeftArm": [(X, 16 * s)], "mixamorig:RightArm": [(X, -16 * s)],
-            "mixamorig:Spine1": [(Z, 4 * s)], "mixamorig:Hips": [(Z, -5 * s)],
-        })
-        bl.keyframe_pose(arm, None, f + 1, pose, hips_loc=(0, 0, -0.012 * abs(math.cos(ph))))
-    arm.animation_data.action.name = "walk"
-    arm.animation_data.action.use_fake_user = True
-    actions["walk"] = arm.animation_data.action
+    for name, keys in clip_keys(chibi).items():
+        arm.animation_data.action = None
+        for f, pose, hips_loc in keys:
+            bl.keyframe_pose(arm, None, f + 1, pose, hips_loc=hips_loc)
+        arm.animation_data.action.name = name
+        arm.animation_data.action.use_fake_user = True
+        actions[name] = arm.animation_data.action
     arm.animation_data.action = actions["idle"]
     return actions
 
@@ -1767,6 +1680,8 @@ def render_thumb(obj_names, path, target, dist, angle=20, res=256):
 def _script_args():
     """Return the arguments that belong to this script (strip Blender's own args and the -- separator)."""
     args = sys.argv[1:]
+    if "--" in args:   # Blender --background --python <script> -- <script args>
+        return args[args.index("--") + 1:]
     script = os.path.basename(__file__)
     try:
         idx = next(i for i, a in enumerate(args) if os.path.basename(a) == script)
