@@ -23,6 +23,42 @@ demo.v2/
 
 ## 1. 動かし方
 
+### 0. ソースコードを取得する（git clone）
+
+GitHub のリポジトリ（https://github.com/Aoi-Arbeit/AR-Avatar-Summoner ）には、旧版の `demo.v1` と最新版の `demo.v2` が入っています。最新版は `demo.v2` です。以降のコマンドは、すべて `demo.v2` フォルダの中で実行します。
+
+[Git](https://git-scm.com/) が入っていることを確認してから、リポジトリを複製します。
+
+```bash
+git --version
+git clone https://github.com/Aoi-Arbeit/AR-Avatar-Summoner.git
+cd AR-Avatar-Summoner/demo.v2
+```
+
+`demo.v2` だけが必要なら、ほかのフォルダを取得しない方法もあります（Git 2.25 以上）。
+
+```bash
+git clone --filter=blob:none --sparse https://github.com/Aoi-Arbeit/AR-Avatar-Summoner.git
+cd AR-Avatar-Summoner
+git sparse-checkout set demo.v2
+cd demo.v2
+```
+
+あとから最新版に更新するときは、リポジトリのフォルダで次のコマンドを実行します。
+
+```bash
+git pull
+```
+
+複製しただけでは、次のものは入っていません。下の手順で用意してください。
+
+| 入っていないもの | 用意のしかた |
+| --- | --- |
+| `.env`（パスワードや秘密鍵の設定） | `cp .env.example .env` で作り、`JWT_SECRET` などを書き換える（A を参照） |
+| `node_modules`（フロントのライブラリ） | `frontend` で `npm install`（B を参照）。Docker で起動する場合は不要 |
+| `.venv`（Python の仮想環境） | `backend` で `python3 -m venv .venv` を作り、`pip install -r requirements.txt`（B を参照）。Docker で起動する場合は不要 |
+| 3D 素材の生成用データ（`tools/asset_pipeline/_data`） | 3D アセットを作り直すときだけ `tools/asset_pipeline/fetch_data.sh` で取得する（MakeHuman の CC0 データ。E を参照）。完成した `.glb` は `frontend/public/assets/v1` に入っているので、動かすだけなら不要 |
+
 ### A. Docker でまとめて起動（仕様どおりの構成）
 
 `.env` を作って `JWT_SECRET` などを編集してから起動し、http://localhost:8080/create を開きます。
