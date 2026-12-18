@@ -117,6 +117,8 @@ export class Avatar {
   /** rig hierarchy (bones) from base_rig.glb */
   private rig!: THREE.Object3D;
   private bones = new Map<string, THREE.Object3D>();
+  /** each bone's quaternion as the mixer left it, before the procedural layers (chibi pose, gaze) */
+  private mixerPose: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
   private clips = new Map<string, THREE.AnimationClip>();
   mixer!: THREE.AnimationMixer;
   private actions = new Map<string, THREE.AnimationAction>();
@@ -144,6 +146,10 @@ export class Avatar {
     this.rig = g.scene;
     this.root.add(this.rig);
     this.rig.traverse((o) => this.bones.set(o.name, o));
+    this.rig.traverse((o) => {
+      // base_rig.glb has no skin, so its joints load as plain Object3Ds: pick them by name
+      if (o.name.startsWith('mixamorig')) this.mixerPose.push({ bone: o, q: o.quaternion.clone() });
+    });
     this.createColliders();
     for (const c of g.animations) this.clips.set(c.name, c);
     this.mixer = new THREE.AnimationMixer(this.rig);
@@ -340,7 +346,12 @@ export class Avatar {
   }
 
   update(dt: number, camera?: THREE.Camera) {
+    // The mixer only writes a bone when its animated value changed since the last frame (PropertyMixer),
+    // so a held key (walk's still head, the top of the wave) would keep last frame's procedural offsets
+    // and the additive layers below would pile up every frame (the head spun round). Undo them first.
+    for (const p of this.mixerPose) p.bone.quaternion.copy(p.q);
     this.mixer?.update(dt);
+    for (const p of this.mixerPose) p.q.copy(p.bone.quaternion);
     if (this.toon) applyChibiPose(this.bones, this.root); // small offsets for charm (chibiPose.ts)
     const head = this.bones.get('mixamorigHead') ?? null;
     this.faceController.update({ head, root: this.root }, dt, camera ?? null);
@@ -371,9 +382,9 @@ export class Avatar {
 
   // ------------------------------------------------------------------ hair spring bones
   private createColliders() {
-    const head = this.bones.get('mixamorig:Head');
-    const neck = this.bones.get('mixamorig:Neck');
-    const chest = this.bones.get('mixamorig:Spine2');
+    const head = this.bones.get('mixamorigHead');
+    const neck = this.bones.get('mixamorigNeck');
+    const chest = this.bones.get('mixamorigSpine2');
     if (!head || !neck || !chest) return;
     this.colliderBones = { head, neck, chest };
 

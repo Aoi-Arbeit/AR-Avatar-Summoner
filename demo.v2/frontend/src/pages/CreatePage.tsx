@@ -50,6 +50,29 @@ const WIZARD_STEPS: { key: CategoryKey | 'style' | 'colors' | 'save'; label: str
   { key: 'save', label: '保存' },
 ];
 
+/** one-click character type: face / hair / clothes switched together (only styles that have such parts) */
+type Gender = 'boy' | 'girl';
+const GENDER_SETS: Partial<Record<StyleKey, Record<Gender, { face: number; hair: number; body: number }>>> = {
+  chibi: {
+    boy: { face: 103, hair: 114, body: 106 },
+    girl: { face: 101, hair: 108, body: 104 },
+  },
+};
+const GENDER_LABEL: [Gender, string][] = [
+  ['boy', '男の子'],
+  ['girl', '女の子'],
+];
+
+function genderOf(cfg: PartsConfig): Gender | null {
+  const sets = GENDER_SETS[styleOf(cfg)];
+  if (!sets) return null;
+  for (const [g] of GENDER_LABEL) {
+    const s = sets[g];
+    if (cfg.face === s.face && cfg.hair === s.hair && cfg.body === s.body) return g;
+  }
+  return null;
+}
+
 function useNarrow() {
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 768);
   useEffect(() => {
@@ -123,6 +146,11 @@ export default function CreatePage() {
   };
   const selected = (cat: CategoryKey) =>
     cat === 'accessories_head' ? cfg.accessories[0] : cat === 'accessories_face_body' ? cfg.accessories[1] : cfg[cat];
+  const setGender = (g: Gender) => {
+    const s = GENDER_SETS[styleOf(cfg)]?.[g];
+    if (!s) return;
+    setCfg((c) => (c ? { ...c, face: s.face, hair: s.hair, body: s.body } : c));
+  };
   const setColor = (k: ColorKey, v: string | null) => setCfg((c) => (c ? { ...c, colors: { ...c.colors, [k]: v } } : c));
 
   const save = async (asNew: boolean) => {
@@ -181,6 +209,7 @@ export default function CreatePage() {
             presets={presets}
             sp={sp}
             setStyle={setStyle}
+            setGender={setGender}
             step={wizardStep}
             setStep={setWizardStep}
             selected={selected}
@@ -203,6 +232,7 @@ export default function CreatePage() {
               <input value={name} maxLength={50} onChange={(e) => setName(e.target.value)} />
             </label>
             {renderStyleSection(presets, styleOf(cfg), setStyle)}
+            {renderGenderSection(cfg, sp, setGender)}
             <div className="tabs">
               <button className={tab === 'parts' ? 'on' : ''} onClick={() => setTab('parts')}>パーツ</button>
               <button className={tab === 'colors' ? 'on' : ''} onClick={() => setTab('colors')}>カラー</button>
@@ -240,6 +270,24 @@ function renderStyleSection(presets: Presets, current: StyleKey, setStyle: (k: S
             <b>{presets.styles[k].label}</b>
             <small>{STYLE_NOTE[k]}</small>
           </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function renderGenderSection(cfg: PartsConfig, sp: StylePresets, setGender: (g: Gender) => void) {
+  const sets = GENDER_SETS[styleOf(cfg)];
+  if (!sets) return null;
+  const has = (cat: 'face' | 'hair' | 'body', id: number) => sp.categories[cat].some((p) => p.id === id);
+  if (!GENDER_LABEL.every(([g]) => has('face', sets[g].face) && has('hair', sets[g].hair) && has('body', sets[g].body))) return null;
+  const cur = genderOf(cfg);
+  return (
+    <section className="gender">
+      <h3>キャラクタータイプ <small>（顔・髪型・服をまとめて切り替え）</small></h3>
+      <div className="row">
+        {GENDER_LABEL.map(([g, l]) => (
+          <button key={g} className={cur === g ? 'on' : ''} aria-pressed={cur === g} onClick={() => setGender(g)}>{l}</button>
         ))}
       </div>
     </section>
@@ -334,6 +382,7 @@ interface WizardPanelProps {
   presets: Presets;
   sp: StylePresets;
   setStyle: (k: StyleKey) => void;
+  setGender: (g: Gender) => void;
   step: number;
   setStep: (n: number) => void;
   selected: (cat: CategoryKey) => number;
@@ -350,7 +399,7 @@ interface WizardPanelProps {
   save: (asNew: boolean) => Promise<void>;
 }
 
-function WizardPanel({ cfg, setCfg, presets, sp, setStyle, step, setStep, selected, setPart, setColor, name, setName, setMotion, busy, token, onToken, msg, editing, save }: WizardPanelProps) {
+function WizardPanel({ cfg, setCfg, presets, sp, setStyle, setGender, step, setStep, selected, setPart, setColor, name, setName, setMotion, busy, token, onToken, msg, editing, save }: WizardPanelProps) {
   const cat = WIZARD_STEPS[step].key;
   const canPrev = step > 0;
   const canNext = step < WIZARD_STEPS.length - 1;
@@ -364,7 +413,10 @@ function WizardPanel({ cfg, setCfg, presets, sp, setStyle, step, setStep, select
       <div className="wizard-label">{WIZARD_STEPS[step].label}</div>
       <div className="wizard-content">
         {cat === 'style' ? (
-          renderStyleSection(presets, styleOf(cfg), setStyle)
+          <>
+            {renderStyleSection(presets, styleOf(cfg), setStyle)}
+            {renderGenderSection(cfg, sp, setGender)}
+          </>
         ) : cat === 'colors' ? (
           renderColorSection(cfg, setColor)
         ) : cat === 'save' ? (

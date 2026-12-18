@@ -18,19 +18,9 @@ const qP = new THREE.Quaternion();
 const qR = new THREE.Quaternion();
 const axis = new THREE.Vector3();
 
-// bones the current clip does not animate keep their quaternion between frames: undo last frame's offset
-const applied = new WeakMap<THREE.Object3D, { before: THREE.Quaternion; after: THREE.Quaternion }>();
-
 /** Rotate `bone` by `angle` about `localAxis` (avatar space) without changing its children's local pose. */
 function rotateInAvatar(bone: THREE.Object3D | undefined, root: THREE.Object3D, localAxis: THREE.Vector3, angle: number) {
-  if (!bone || !bone.parent) return;
-  let rec = applied.get(bone);
-  if (rec && bone.quaternion.equals(rec.after)) bone.quaternion.copy(rec.before); // not re-posed by the mixer
-  if (!rec) {
-    rec = { before: new THREE.Quaternion(), after: new THREE.Quaternion() };
-    applied.set(bone, rec);
-  }
-  rec.before.copy(bone.quaternion);
+  if (!bone || !bone.parent) return; // Avatar.update() restores the mixer pose first, so offsets never pile up
   root.getWorldQuaternion(qR);
   axis.copy(localAxis).applyQuaternion(qR).normalize();
   qA.setFromAxisAngle(axis, angle);
@@ -39,7 +29,6 @@ function rotateInAvatar(bone: THREE.Object3D | undefined, root: THREE.Object3D, 
   // local' = P⁻¹ · A · P · local
   const inv = qP.clone().invert();
   bone.quaternion.premultiply(inv.multiply(qA).multiply(qP));
-  rec.after.copy(bone.quaternion);
 }
 
 const X = new THREE.Vector3(1, 0, 0);

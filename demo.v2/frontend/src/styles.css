@@ -119,3 +119,6 @@ input[type='range'] { width: 100%; }
 .overlay .bottom button.big { width: auto; height: auto; border-radius: 999px; padding: 16px 40px; font-size: 18px; background: var(--accent); color: #fff; }
 .overlay .bottom .shutter { width: 74px; height: 74px; border: 5px solid #fff; background: rgba(255,255,255,0.35); }
 .overlay .help { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 84px); left: 0; right: 0; text-align: center; color: #fff; font-size: 11px; text-shadow: 0 1px 3px rgba(0,0,0,0.7); }
+.gender .row button { flex: 1; }
+.gender .row button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.gender h3 small { font-weight: normal; color: var(--muted, #888); }

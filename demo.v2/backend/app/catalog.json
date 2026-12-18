@@ -38,6 +38,24 @@
       "label": "ブラウス＆プリーツスカート",
       "model": "real/body_04.glb",
       "thumbnail": "real/thumbs/body_04.webp"
+     },
+     {
+      "id": 10,
+      "label": "ワンピース",
+      "model": "real/body_10.glb",
+      "thumbnail": "real/thumbs/body_10.webp"
+     },
+     {
+      "id": 11,
+      "label": "ジャージ",
+      "model": "real/body_11.glb",
+      "thumbnail": "real/thumbs/body_11.webp"
+     },
+     {
+      "id": 12,
+      "label": "オーバーオール",
+      "model": "real/body_12.glb",
+      "thumbnail": "real/thumbs/body_12.webp"
      }
     ],
     "hair": [
@@ -72,6 +90,18 @@
       "label": "カチューシャ",
       "model": "real/acc_head_06.glb",
       "thumbnail": "real/thumbs/acc_head_06.webp"
+     },
+     {
+      "id": 13,
+      "label": "キャップ",
+      "model": "real/acc_head_13.glb",
+      "thumbnail": "real/thumbs/acc_head_13.webp"
+     },
+     {
+      "id": 14,
+      "label": "ニット帽",
+      "model": "real/acc_head_14.glb",
+      "thumbnail": "real/thumbs/acc_head_14.webp"
      }
     ],
     "accessories_face_body": [
@@ -92,6 +122,18 @@
       "label": "メガネ",
       "model": "real/acc_face_07.glb",
       "thumbnail": "real/thumbs/acc_face_07.webp"
+     },
+     {
+      "id": 15,
+      "label": "サングラス",
+      "model": "real/acc_face_15.glb",
+      "thumbnail": "real/thumbs/acc_face_15.webp"
+     },
+     {
+      "id": 16,
+      "label": "ネックレス",
+      "model": "real/acc_body_16.glb",
+      "thumbnail": "real/thumbs/acc_body_16.webp"
      }
     ]
    },
@@ -159,6 +201,24 @@
       "label": "パーカー＆半ズボン",
       "model": "chibi/body_106.glb",
       "thumbnail": "chibi/thumbs/body_106.webp"
+     },
+     {
+      "id": 125,
+      "label": "セーラー服",
+      "model": "chibi/body_125.glb",
+      "thumbnail": "chibi/thumbs/body_125.webp"
+     },
+     {
+      "id": 126,
+      "label": "ジャージ",
+      "model": "chibi/body_126.glb",
+      "thumbnail": "chibi/thumbs/body_126.webp"
+     },
+     {
+      "id": 127,
+      "label": "オーバーオール",
+      "model": "chibi/body_127.glb",
+      "thumbnail": "chibi/thumbs/body_127.webp"
      }
     ],
     "hair": [
@@ -259,6 +319,24 @@
       "label": "ねこ耳",
       "model": "chibi/acc_head_111.glb",
       "thumbnail": "chibi/thumbs/acc_head_111.webp"
+     },
+     {
+      "id": 128,
+      "label": "キャップ",
+      "model": "chibi/acc_head_128.glb",
+      "thumbnail": "chibi/thumbs/acc_head_128.webp"
+     },
+     {
+      "id": 129,
+      "label": "うさ耳",
+      "model": "chibi/acc_head_129.glb",
+      "thumbnail": "chibi/thumbs/acc_head_129.webp"
+     },
+     {
+      "id": 130,
+      "label": "王冠",
+      "model": "chibi/acc_head_130.glb",
+      "thumbnail": "chibi/thumbs/acc_head_130.webp"
      }
     ],
     "accessories_face_body": [
@@ -279,6 +357,24 @@
       "label": "マフラー",
       "model": "chibi/acc_body_113.glb",
       "thumbnail": "chibi/thumbs/acc_body_113.webp"
+     },
+     {
+      "id": 131,
+      "label": "サングラス",
+      "model": "chibi/acc_face_131.glb",
+      "thumbnail": "chibi/thumbs/acc_face_131.webp"
+     },
+     {
+      "id": 132,
+      "label": "蝶ネクタイ",
+      "model": "chibi/acc_body_132.glb",
+      "thumbnail": "chibi/thumbs/acc_body_132.webp"
+     },
+     {
+      "id": 133,
+      "label": "天使の羽",
+      "model": "chibi/acc_body_133.glb",
+      "thumbnail": "chibi/thumbs/acc_body_133.webp"
      }
     ]
    },

@@ -2,7 +2,7 @@
 
 Usage:  cd frontend && npm run dev   (another terminal; backend too)
         pip install playwright && playwright install chromium
-        python3 tools/thumbnails/make_thumbs.py [--style chibi|real] [--url http://localhost:5173/create]
+        python3 tools/thumbnails/make_thumbs.py [--style chibi|real] [--url http://localhost:5173/create] [--only name,name]
 Writes frontend/public/assets/v1/<style>/thumbs/*.webp (needs the dev server: it uses the DEV-only debug hook).
 """
 import asyncio, json, os, sys
@@ -48,10 +48,22 @@ STYLES = {
               ("acc_head_110", {"accessories": [110, 0]}, ([0, 0.64, 0], [0.55, 0.72, 0.95])),
               ("acc_head_111", {"accessories": [111, 0]}, ([0, 0.64, 0], [0.3, 0.72, 1.05])),
               ("acc_face_112", {"accessories": [0, 112]}, ([0, 0.56, 0], [0.25, 0.58, 0.9])),
-              ("acc_body_113", {"accessories": [0, 113]}, ([0, 0.44, 0], [0.3, 0.5, 1.05]))]),
+              ("acc_body_113", {"accessories": [0, 113]}, ([0, 0.44, 0], [0.3, 0.5, 1.05])),
+              ("body_125", {"body": 125}, ([0, 0.38, 0], [0.38, 0.46, 1.7])),
+              ("body_126", {"body": 126, "face": 103, "hair": 114}, ([0, 0.38, 0], [0.38, 0.46, 1.7])),
+              ("body_127", {"body": 127}, ([0, 0.38, 0], [0.38, 0.46, 1.7])),
+              ("acc_head_128", {"accessories": [128, 0]}, ([0, 0.67, 0], [0.5, 0.78, 1.15])),
+              ("acc_head_129", {"accessories": [129, 0]}, ([0, 0.68, 0], [0.3, 0.74, 1.15])),
+              ("acc_head_130", {"accessories": [130, 0]}, ([0, 0.72, 0], [0.3, 0.82, 1.05])),
+              ("acc_face_131", {"accessories": [0, 131]}, ([0, 0.56, 0], [0.25, 0.58, 0.9])),
+              ("acc_body_132", {"accessories": [0, 132]}, ([0, 0.44, 0], [0.25, 0.5, 1.0])),
+              ("acc_body_133", {"accessories": [0, 133], "hair": 114}, ([0, 0.42, 0], [-0.8, 0.58, -1.0]))]),
 }
 BASE = STYLES[STYLE]['base']
 JOBS = STYLES[STYLE]['jobs']
+if '--only' in sys.argv:   # comma list of thumbnail names: render just those (the others stay as they are)
+    ONLY = set(sys.argv[sys.argv.index('--only') + 1].split(','))
+    JOBS = [j for j in JOBS if j[0] in ONLY]
 
 
 async def main():
